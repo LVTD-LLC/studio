@@ -1,3 +1,6 @@
+# 2026-12-14 — Agent directory
+- Search profiles and keys, spot incomplete setup and edit agents from their cards.
+
 # 2026-12-14 — Private instances
 - Close email and social registration by default; retain existing logins and explicit operator bootstrap.
 
