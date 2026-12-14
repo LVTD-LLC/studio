@@ -60,6 +60,23 @@ const fs = require("node:fs");
     }
     await page.getByText(/Last sync/).first().waitFor();
     await page.getByText(/Pending/).first().waitFor();
+    const day = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    project.sources["posthog-us"] = { snapshot: {
+      days: Object.fromEntries(Array.from({length:366}, (_,i) => [day(i + 1), 2])),
+    }};
+    await press("o");
+    const range = page.getByLabel("Chart range");
+    const total = page.locator(".s-large .s-metric strong").first();
+    for (const [value, days] of [["30",30],["7",7],["1",1],["year",Math.round((Date.parse(day(0))-Date.parse((Number(day(0).slice(0,4))-1)+day(0).slice(4)))/86400000)],["ytd",(Date.parse(day(0))-Date.parse(day(0).slice(0,4)+"-01-01"))/86400000]]) {
+      await range.selectOption(value);
+      if (days) assert.equal(await total.innerText(), String(2 * days));
+    }
+    await range.selectOption("custom");
+    await page.getByLabel("From", {exact:true}).fill(day(6));
+    await page.getByLabel("Through").fill(day(3));
+    assert.equal(await total.innerText(), "8");
+    await page.getByLabel("From", {exact:true}).fill(day(2));
+    assert.equal(await total.count(), 0);
     console.log("Studio smoke passed");
   } finally {
     await browser.close();
