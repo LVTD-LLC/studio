@@ -162,7 +162,7 @@ function choose(value){preference=value;try{if(value==='system')localStorage.rem
 document.querySelectorAll('[data-theme-value]').forEach(function(button){button.addEventListener('click',function(){choose(button.dataset.themeValue)})});
 media.addEventListener('change',apply);apply();
 document.addEventListener('keydown',function(e){if(e.key==='Escape')document.querySelectorAll('.account-menu[open]').forEach(function(menu){menu.removeAttribute('open');menu.querySelector('summary').focus()})});
-document.addEventListener('click',function(e){document.querySelectorAll('.account-menu[open]').forEach(function(menu){if(!menu.contains(e.target))menu.removeAttribute('open')})});
+document.addEventListener('click',function(e){document.querySelectorAll('.account-menu[open]').forEach(function(menu){if(!menu.contains(e.target)||e.target.closest("a"))menu.removeAttribute('open')})});
 })();"#;
 
 pub fn theme_choices() -> Markup {
@@ -226,6 +226,9 @@ fn account_actions(state: &AppState, page: &Page<'_>) -> Markup {
                         div class="account-identity" { span { "Signed in as" } strong { (user.email) } }
                         @if user.is_admin {
                             a href="/admin" aria-current=[(page.path == "/admin").then_some("page")] { "Admin panel" }
+                        }
+                        @if cfg!(feature = "api") {
+                            a href="/dashboard#template" { "Checklist template" }
                         }
                         a href="/settings" aria-current=[(page.path == "/settings").then_some("page")] { "Account settings" }
                         form method="post" action="/sign-out" { button type="submit" { "Sign out" } }
