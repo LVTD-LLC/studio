@@ -170,7 +170,7 @@ async fn daily_connections(pool: sqlx::PgPool) {
     ), sites AS (INSERT INTO projects(owner_id,name) SELECT id,'Test' FROM owners RETURNING id)
     INSERT INTO connections(project_id,provider,external_id,credential)
     SELECT id,provider,'123',convert_to('private','UTF8') FROM sites
-    CROSS JOIN unnest(ARRAY['posthog-us','posthog-eu','openseo','stripe']) AS provider"
+    CROSS JOIN unnest(ARRAY['posthog-us','posthog-eu','openseo','stripe','listmonk']) AS provider"
     )
     .execute(&pool)
     .await
@@ -178,7 +178,7 @@ async fn daily_connections(pool: sqlx::PgPool) {
     let (a, b) = tokio::join!(app::jobs::schedule_due(&pool), app::jobs::schedule_due(&pool));
     a.unwrap();
     b.unwrap();
-    assert_eq!(count(&pool, "queued").await, 8);
+    assert_eq!(count(&pool, "queued").await, 10);
     // Disconnect or replace credentials before execution. No old job may contact a provider.
     sqlx::query!("DELETE FROM connections WHERE provider='stripe'").execute(&pool).await.unwrap();
     sqlx::query!("UPDATE connections SET revision=gen_random_uuid()").execute(&pool).await.unwrap();
@@ -193,7 +193,7 @@ async fn daily_connections(pool: sqlx::PgPool) {
     let worker = jobs::Worker::new(pool.clone(), state, app::jobs::registry(), config);
     let handle = tokio::spawn(worker.run(rx));
     tokio::time::timeout(Duration::from_secs(10), async {
-        while count(&pool, "done").await != 8 {
+        while count(&pool, "done").await != 10 {
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
     })
@@ -212,10 +212,10 @@ async fn daily_connections(pool: sqlx::PgPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(scheduled, 6);
+    assert_eq!(scheduled, 8);
     // Simulate a missed daily boundary and restart: catch up only once.
     sqlx::query!("UPDATE connections SET refresh_due=now()-interval '2 days'").execute(&pool).await.unwrap();
-    assert_eq!(app::jobs::schedule_due(&pool).await.unwrap(), 6);
+    assert_eq!(app::jobs::schedule_due(&pool).await.unwrap(), 8);
     assert_eq!(app::jobs::schedule_due(&pool).await.unwrap(), 0);
-    assert_eq!(count(&pool, "queued").await, 6);
+    assert_eq!(count(&pool, "queued").await, 8);
 }

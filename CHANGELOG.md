@@ -1,3 +1,6 @@
+# 2026-12-14 — Listmonk
+- Track daily confirmed newsletter subscribers on Overview and pending confirmations in Data. Connect via the dashboard, API or MCP.
+
 # 2026-12-14 — Studio identity
 - Added the Studio mark, touch icon, homepage social preview and a downloadable media kit on About.
 
