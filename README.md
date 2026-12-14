@@ -6,7 +6,7 @@ A project portfolio for founders and their agents. Start at /dashboard, then cre
 
 Use POST /api/v1/studio (Bearer key and JSON), or POST /mcp tool **studio** with the same arguments. See /api/v1/docs. Browser actions use the same service with a separate session and same-origin guard. Responses have a projects array. Use the project UUID as project; never use the domain as an identifier.
 
-- list; create with name, bare domain and optional phase; show with project; edit with project, name, domain and phase.
+- list; create with name alone (domain and phase optional); show with project; edit with project, name, domain and phase.
 - task, process, log: project, body, optional category (agent label for logs). Logs are immutable; show returns 20 at a time, offset starts at 0.
 - set: project, entry UUID, status open/done; processes also accept blocked/na. N/A is excluded from readiness.
 - connect: project, provider, external_id and credential. Replaces that source and clears the old snapshot. Prefer the browser for secret entry. refresh and disconnect require project and provider. Refresh is explicit; last good data survives failed refreshes.
