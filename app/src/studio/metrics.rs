@@ -109,8 +109,12 @@ async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
         return Err(unavailable());
     }
     let region = if provider == "posthog-us" { "us" } else { "eu" };
+    // HogQL toDate has no timezone argument. Bucket epoch seconds so the
+    // series always aligns with the UTC window, even across DST changes.
+    let epoch = start.midnight().assume_utc().unix_timestamp();
+    let end = today.midnight().assume_utc().unix_timestamp();
     let query = format!(
-        "SELECT toString(toDate(timestamp, 'UTC')), count() FROM events WHERE event = '$pageview' AND timestamp >= toDateTime('{start} 00:00:00','UTC') AND timestamp < toDateTime('{today} 00:00:00','UTC') GROUP BY 1 ORDER BY 1"
+        "SELECT intDiv(toUnixTimestamp(timestamp) - {epoch},86400) AS day_index, count() FROM events WHERE event = '$pageview' AND toUnixTimestamp(timestamp) >= {epoch} AND toUnixTimestamp(timestamp) < {end} GROUP BY day_index ORDER BY day_index"
     );
     let v = fetch(
         CLIENT
@@ -119,10 +123,24 @@ async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
             .json(&json!({"query":{"kind":"HogQLQuery","query":query}})),
     )
     .await?;
+    traffic(start, &v)
+}
+fn traffic(start: time::Date, v: &Value) -> Result<Value, ApiError> {
     let mut days: BTreeMap<_, u64> = (0..30).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect();
     for r in v["results"].as_array().ok_or_else(unavailable)? {
-        *days.get_mut(r[0].as_str().ok_or_else(unavailable)?).ok_or_else(unavailable)? =
-            r[1].as_u64().ok_or_else(unavailable)?;
+        let index = r[0].as_i64().filter(|n| (0..30).contains(n)).ok_or_else(unavailable)?;
+        days.insert((start + time::Duration::days(index)).to_string(), r[1].as_u64().ok_or_else(unavailable)?);
     }
     Ok(json!({"views":days.values().sum::<u64>(),"days":days}))
+}
+
+#[test]
+fn sparse_traffic_fills_missing_days_and_rejects_bad_buckets() {
+    let start = time::macros::date!(2026 - 01 - 30);
+    let series = traffic(start, &json!({"results":[[0,2],[29,7]]})).unwrap();
+    assert_eq!(series["views"], 9);
+    assert_eq!(series["days"]["2026-02-01"], 0);
+    assert_eq!(series["days"]["2026-02-28"], 7);
+    assert_eq!(series["days"].as_object().unwrap().len(), 30);
+    assert!(traffic(start, &json!({"results":[[30,7]]})).is_err());
 }
