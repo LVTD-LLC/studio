@@ -15,6 +15,7 @@ async fn replay_runs_without_server_instrumentation() {
         site_url: "http://test.local".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let pool = sqlx::postgres::PgPoolOptions::new().connect_lazy("postgres://unused@localhost/unused").unwrap();
     let (_, app) = app::build_configured(

@@ -361,6 +361,7 @@ async fn deleting_an_account_purges_its_vectors_through_a_job(pool: sqlx::PgPool
         bind_addr: "127.0.0.1:0".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let (state, app) = crate::build_configured(
         cfg,

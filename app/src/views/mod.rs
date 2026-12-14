@@ -237,7 +237,7 @@ fn account_actions(state: &AppState, page: &Page<'_>) -> Markup {
             }
             None => {
                 a class="btn" href="/sign-in" { "Sign in" }
-                a class="btn btn-primary" href="/sign-up" { "Get started" }
+                @if state.cfg.allow_signups { a class="btn btn-primary" href="/sign-up" { "Get started" } }
             }
         }
     }

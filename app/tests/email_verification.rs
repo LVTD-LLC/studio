@@ -15,6 +15,7 @@ async fn signup_never_authenticates_without_email_delivery(pool: sqlx::PgPool) {
         site_url: "http://test.local".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let app = app::build(cfg, pool.clone()).1;
     let response = app
@@ -42,6 +43,7 @@ fn app(pool: sqlx::PgPool) -> (app::SharedState, axum::Router) {
             site_url: "http://test.local".into(),
             database_url: String::new(),
             session_ttl_days: 30,
+            allow_signups: true,
         },
         pool,
     ))
@@ -257,6 +259,7 @@ async fn all_signup_posts_require_origin_and_cookies_are_secure_on_https(pool: s
             site_url: "https://test.local".into(),
             database_url: String::new(),
             session_ttl_days: 30,
+            allow_signups: true,
         },
         pool.clone(),
     ));

@@ -5,6 +5,7 @@ use std::env;
 
 #[derive(Clone, Debug)]
 pub struct Config {
+    pub allow_signups: bool,
     pub bind_addr: String,
     /// Public origin without a trailing slash, e.g. `https://example.com`.
     pub site_url: String,
@@ -20,6 +21,7 @@ fn opt(name: &str) -> Option<String> {
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         Ok(Self {
+            allow_signups: opt("STUDIO_ALLOW_SIGNUPS").as_deref() == Some("true"),
             bind_addr: opt("BIND_ADDR").unwrap_or_else(|| "0.0.0.0:3000".into()),
             site_url: opt("SITE_URL")
                 .unwrap_or_else(|| "http://localhost:3000".into())

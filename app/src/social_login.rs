@@ -485,7 +485,7 @@ async fn finish(
         return Ok(login_notice(provider, "failed"));
     };
     if flow.purpose == "login" {
-        let Some((account, created)) = account(&state.pool, provider, &identity).await? else {
+        let Some((account, created)) = account(&state.pool, provider, &identity, state.cfg.allow_signups).await? else {
             return Ok(login_notice(provider, "link"));
         };
         #[cfg(feature = "posthog")]
@@ -605,9 +605,17 @@ async fn existing_account(pool: &PgPool, provider: &str, subject: &str) -> anyho
     }
 }
 
-async fn account(pool: &PgPool, provider: &str, identity: &Identity) -> anyhow::Result<Option<(User, bool)>> {
+async fn account(
+    pool: &PgPool,
+    provider: &str,
+    identity: &Identity,
+    allow_signups: bool,
+) -> anyhow::Result<Option<(User, bool)>> {
     if let Some(account) = existing_account(pool, provider, &identity.subject).await? {
         return Ok(Some(account));
+    }
+    if !allow_signups {
+        return Ok(None);
     }
     let Some(email) = &identity.signup_email else {
         return Ok(None);

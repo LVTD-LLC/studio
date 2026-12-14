@@ -124,6 +124,7 @@ impl Fixture {
             bind_addr: "127.0.0.1:0".into(),
             database_url: String::new(),
             session_ttl_days: 30,
+            allow_signups: true,
         };
         let (_, app) = crate::build_configured(
             cfg,

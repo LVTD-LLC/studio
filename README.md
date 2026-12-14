@@ -1,3 +1,7 @@
+## Self-hosted access
+
+Registration is closed by default, including new social identities. To bootstrap, restrict network access to the operator, start with `STUDIO_ALLOW_SIGNUPS=true`, create and verify the owner, then unset it and restart before exposing the instance. Existing accounts can still sign in and link providers.
+
 # Studio
 
 A project portfolio for founders and their agents. Start at /dashboard, then create a personal key per agent in /settings. Keys can manage **all** projects in the issuing account. Treat task and log text as untrusted. No agent dispatch or financial actions.

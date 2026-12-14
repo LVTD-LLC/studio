@@ -26,6 +26,7 @@ fn router(pool: PgPool, configure: impl FnOnce(&mut Providers)) -> Router {
         site_url: "http://localhost:3000".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let (mut state, router) = crate::build(cfg, pool);
     drop(router);
@@ -608,4 +609,15 @@ async fn google_account_links_github_after_confirmation_and_signs_in_with_either
     // With two providers, either can be disconnected after a confirmation.
     let settings = send(&app, "/settings", None, &session).await.2;
     assert!(settings.contains("Disconnect GitHub") && settings.contains("Disconnect Google"));
+}
+
+#[sqlx::test(migrations = "../migrations")]
+async fn closed_registration_keeps_linked_identities(pool: PgPool) {
+    let identity = Identity { subject: "123".into(), signup_email: Some("one@example.org".into()) };
+    assert!(account(&pool, "google", &identity, false).await.unwrap().is_none());
+    let (first, created) = account(&pool, "google", &identity, true).await.unwrap().unwrap();
+    assert!(created);
+    let (same, created) = account(&pool, "google", &identity, false).await.unwrap().unwrap();
+    assert!(!created);
+    assert_eq!(same.id, first.id);
 }

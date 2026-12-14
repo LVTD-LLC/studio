@@ -23,6 +23,7 @@ fn app(pool: PgPool) -> Router {
         site_url: "http://test.local".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     #[cfg(feature = "auth")]
     return common::mail_app(app::build(cfg, pool)).1;
@@ -209,6 +210,7 @@ async fn sitemap_normalizes_and_escapes_the_configured_url(pool: PgPool) {
         site_url: "https://example.com/a&b/".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let app = app::build(cfg, pool).1;
     let (status, _, body) = send(&app, get("/sitemap.xml", None)).await;
@@ -627,6 +629,7 @@ async fn browser_telemetry_obeys_compiled_choices_and_runtime_token(pool: PgPool
             site_url: "http://test.local".into(),
             database_url: String::new(),
             session_ttl_days: 30,
+            allow_signups: true,
         };
         let analytics = app::analytics::Config::parse("phc_test\"><script>", "https://eu.i.posthog.com").unwrap();
         let app = app::build_with_analytics(cfg, pool, analytics).1;
@@ -831,6 +834,7 @@ async fn profile_pictures_use_the_bucket_and_its_public_url_when_configured(pool
         site_url: "http://test.local".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let app = common::mail_app(app::build_configured(
         cfg,
@@ -1169,6 +1173,7 @@ async fn indexnow_matches_only_public_sitemap_pages(pool: PgPool) {
         site_url: "http://test.local".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let (state, router) = app::build(cfg, pool);
     let paths = app::indexnow_paths(&state);
@@ -2459,6 +2464,7 @@ async fn public_pages_have_linked_json_ld_and_private_pages_do_not(pool: PgPool)
         site_url: "http://test.local/".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let (state, router) = app::build(cfg, pool);
     let mut paths = app::indexnow_paths(&state);
@@ -2546,6 +2552,7 @@ async fn marketing_pages_negotiate_markdown(pool: PgPool) {
         site_url: "http://test.local".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let (state, router) = app::build(cfg, pool);
     let paths = app::indexnow_paths(&state);
@@ -2648,6 +2655,7 @@ async fn every_sitemap_page_has_complete_unique_share_metadata(pool: PgPool) {
         site_url: "http://test.local/".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let (state, router) = app::build(cfg, pool);
     let (_, _, sitemap) = send(&router, get("/sitemap.xml", None)).await;
@@ -3005,4 +3013,25 @@ async fn shipping_publisher_is_write_only_and_bound_to_one_repo(pool: PgPool) {
     assert_eq!(p["sources"]["github"]["snapshot"]["pulls"], 1);
     assert_eq!(p["shipping"]["pulls"][0]["ref"], "12");
     assert!(!s.contains(&key));
+}
+
+#[cfg(feature = "auth")]
+#[sqlx::test(migrations = "../migrations")]
+async fn closed_registration(pool: PgPool) {
+    let cfg = Config {
+        bind_addr: "127.0.0.1:0".into(),
+        site_url: "http://test.local".into(),
+        database_url: String::new(),
+        session_ttl_days: 30,
+        allow_signups: false,
+    };
+    let router = app::build(cfg, pool).1;
+    for path in ["/", "/sign-in"] {
+        let (status, _, body) = send(&router, get(path, None)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!body.contains("/sign-up"));
+    }
+    for path in ["/sign-up", "/verify-email", "/verify-email/resend"] {
+        assert_eq!(send(&router, form(path, "", None)).await.0, StatusCode::NOT_FOUND);
+    }
 }
