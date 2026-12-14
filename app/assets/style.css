@@ -467,3 +467,8 @@ body:has(#studio) .container{max-width:1440px}
 #studio .s-md a{text-decoration:underline;text-underline-offset:.2em}
 .s-audit>div{border-bottom:1px solid var(--border);padding:.6rem 0 .85rem}
 .s-audit summary{margin-bottom:.65rem}
+#studio dialog:has(.s-service-form){max-height:90dvh;overflow:auto}
+#studio dialog .s-service-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+.s-service-form>:is(:nth-child(3),:nth-child(4),:nth-child(7),:nth-child(8),.s-row){grid-column:1/-1}
+.s-logo{border-radius:14px;background:white;color:#263247;border:1px solid var(--border)}
+.s-logo img{width:34px;height:34px;object-fit:contain;border-radius:0}

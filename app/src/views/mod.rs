@@ -201,7 +201,7 @@ fn navbar(state: &AppState, page: &Page<'_>) -> Markup {
                 @if page.user.is_some() {
                     nav class="resource-nav" aria-label="Workspace" {
                         a class="nav-link" href="/dashboard" { "Projects" }
-                        @if cfg!(feature = "api") { a class="nav-link" href="/dashboard#agents" { "Agents" } }
+                        @if cfg!(feature = "api") { a class="nav-link" href="/dashboard#agents" { "Agents" } a class="nav-link" href="/dashboard#services" { "Services" } }
                     }
                 }
                 div class="header-actions" {

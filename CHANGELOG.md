@@ -1,3 +1,6 @@
+# 2026-12-14 — Services
+- Track account services, logos, purposes and billing via the dashboard, API and MCP. Compare known recurring costs by currency.
+
 # 2026-12-14 — Agent directory
 - Search profiles and keys, spot incomplete setup and edit agents from their cards.
 

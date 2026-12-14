@@ -67,6 +67,7 @@
           ["P", "Portfolio"],
           ["1–9", "Open project"],
           ["G", "Agents"],
+          ["V", "Services"],
           ["Esc", "Back or close"],
         ],
       ],
@@ -134,7 +135,7 @@
     offset = 0;
     const [project] = parts();
     run(
-      ["agents", "template"].includes(project)
+      ["agents", "services", "template"].includes(project)
         ? { action: project }
         : project
           ? { action: "show", project }
@@ -144,7 +145,7 @@
   async function run(cmd) {
     if (
       root.inert &&
-      !["show", "agents", "template", "list"].includes(cmd.action)
+      !["show", "agents", "services", "template", "list"].includes(cmd.action)
     )
       return;
     const seq = ++request;
@@ -170,7 +171,8 @@
       if (cmd.action !== "show") offset = 0;
       shortcuts.clear();
       shortcuts.set("g", () => go("agents"));
-      const page = ["template", "save_template"].includes(cmd.action)
+      shortcuts.set("v", () => go("services"));
+      const page = data.services ? services(data.services) : ["template", "save_template"].includes(cmd.action)
         ? template(data.body, cmd.action === "save_template")
         : data.keys
           ? agents(data.keys)
@@ -642,6 +644,116 @@
     });
     return out;
   }
+  function serviceEditor(service = {}) {
+    const f = el("form", "s-form s-service-form");
+    function input(key, label, max, type = "text") {
+      const field = el("input", "");
+      field.type = type;
+      field.maxLength = max;
+      field.value = service[key] || "";
+      f.append(el("label", "", label, field));
+      return field;
+    }
+    const name = input("name", "Service", 100);
+    name.required = true;
+    const category = input("category", "Category", 60);
+    const body = input("body", "What we use it for", 500);
+    const image = input("image", "Logo · HTTPS URL", 2048, "url");
+    image.pattern = "https://.+";
+    const billing = el("select", "");
+    for (const [key, title] of Object.entries(periods))
+      billing.add(new Option(title, key));
+    billing.value = service.billing || "unknown";
+    f.append(el("label", "", "Billing", billing));
+    const currency = input("currency", "Currency", 3);
+    currency.pattern = "[A-Za-z]{3}";
+    currency.value ||= "USD";
+    const amount = input("amount", "Amount per period or unit", 14, "number");
+    amount.min = "0";
+    amount.max = "9999999999.99";
+    amount.step = "0.01";
+    if (service.amount_cents != null) amount.value = service.amount_cents / 100;
+    billing.onchange = () => {
+      currency.disabled = amount.disabled = ["unknown", "free"].includes(billing.value);
+      amount.required = !amount.disabled && billing.value !== "usage";
+    };
+    billing.onchange();
+    const basis = input("basis", "Plan, usage unit or source", 200);
+    const actions = row(el("button", "btn", "Save service"));
+    if (service.entry) actions.append(btn("Remove", () => {
+      if (confirm("Remove " + service.name + " from this directory?"))
+        run({ action: "remove_service", entry: service.entry });
+    }));
+    f.append(actions);
+    f.onsubmit = e => {
+      e.preventDefault();
+      run({ action: "save_service", entry: service.entry, name: name.value,
+        category: category.value, body: body.value, image: image.value,
+        billing: billing.value, currency: currency.value || "USD", basis: basis.value,
+        amount_cents: amount.disabled || !amount.value ? null : Math.round(amount.valueAsNumber * 100) });
+    };
+    dialog(service.entry ? "Edit service" : "Add service", f);
+  }
+
+  const periods = { unknown: "Unknown", free: "Free", monthly: "Monthly",
+    annual: "Annual", usage: "Usage", once: "One-time" };
+  function services(items) {
+    shortcuts.set("p", () => go(""));
+    const add = shortcut("n", btn("Add service", () => serviceEditor()));
+    const totals = new Map();
+    const money = (currency, cents) => currency + " " +
+      (cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const grid = el("div", "s-grid s-directory");
+    const search = el("input", "");
+    search.type = "search";
+    search.placeholder = "Find a service or category";
+    search.setAttribute("aria-label", search.placeholder);
+    const filter = el("select", "");
+    filter.setAttribute("aria-label", "Filter billing");
+    filter.add(new Option("All billing types", ""));
+    for (const [key, title] of Object.entries(periods)) filter.add(new Option(title, key));
+    const cards = items.map(s => {
+      if (["annual", "monthly"].includes(s.billing))
+        totals.set(s.currency, (totals.get(s.currency) || 0) +
+          s.amount_cents * (s.billing === "annual" ? 1 : 12));
+      const logo = el("span", "s-avatar s-logo", s.name[0]);
+      if (s.image) {
+        const img = el("img", "");
+        img.alt = "";
+        img.referrerPolicy = "no-referrer";
+        img.onerror = () => logo.replaceChildren(s.name[0]);
+        img.src = s.image;
+        logo.replaceChildren(img);
+      }
+      const price = s.amount_cents == null ? periods[s.billing] :
+        money(s.currency, s.amount_cents) + " · " + periods[s.billing];
+      const edit = btn("Edit", () => serviceEditor(s));
+      edit.setAttribute("aria-label", "Edit " + s.name);
+      return box(el("div", "s-identity", logo, el("div", "", heading(s.name), note(s.category))),
+        el("p", "", s.body), row(el("div", "", el("strong", "", price), el("div", "", note(s.basis))), edit));
+    });
+    function draw() {
+      const term = search.value.trim().toLowerCase();
+      const matches = cards.filter((_, i) => {
+        const s = items[i];
+        return (!filter.value || filter.value === s.billing) &&
+          [s.name, s.category, s.body, s.basis].join(" ").toLowerCase().includes(term);
+      });
+      grid.replaceChildren(...matches);
+      if (!matches.length) grid.append(note(items.length ? "No matching services." : "Add your first service to track its purpose and cost."));
+    }
+    filter.onchange = search.oninput = draw;
+    draw();
+    const summary = box(note("Known recurring costs · all services"));
+    for (const [currency, yearly] of totals)
+      summary.append(row(heading(money(currency, yearly / 12) + " / month"), note(money(currency, yearly) + " / year")));
+    if (!totals.size) summary.append(heading("No fixed costs recorded"));
+    summary.append(note(items.length + " services · " +
+      items.filter(s => s.billing === "unknown").length + " unknown · excludes usage and one-time fees"));
+    return el("div", "", row(el("h1", "", "Services"), add), summary,
+      row(search, el("div", "", filter)), grid);
+  }
+
   function agents(keys) {
     const settings = link("Manage API keys ↗", "");
     settings.href = "/settings";

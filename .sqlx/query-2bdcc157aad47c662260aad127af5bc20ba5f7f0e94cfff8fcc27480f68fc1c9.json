@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE services SET name=$3,category=$4,body=$5,image=$6,billing=$7,amount_cents=$8,currency=$9,basis=$10 WHERE owner_id=$1 AND entry=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2bdcc157aad47c662260aad127af5bc20ba5f7f0e94cfff8fcc27480f68fc1c9"
+}

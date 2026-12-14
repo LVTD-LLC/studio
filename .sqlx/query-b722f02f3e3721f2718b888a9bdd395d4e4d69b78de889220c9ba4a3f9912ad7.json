@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM services WHERE owner_id=$1 AND entry=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b722f02f3e3721f2718b888a9bdd395d4e4d69b78de889220c9ba4a3f9912ad7"
+}

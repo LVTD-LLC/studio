@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT to_jsonb(s) - 'owner_id' AS \"item!\" FROM services s WHERE owner_id=$1 ORDER BY lower(name),entry",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e043d3a9b52d855158535d8cd83334ff76e12cad3b774e51d1a5cc35ebc9a2b9"
+}
