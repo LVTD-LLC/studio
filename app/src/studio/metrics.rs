@@ -41,10 +41,52 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
         {
             return Err(invalid());
         }
-        if sqlx::query!("INSERT INTO connections(project_id,provider,external_id,credential) SELECT id,$3,$4,pgp_sym_encrypt($5,$6) FROM projects WHERE id=$1 AND owner_id=$2 ON CONFLICT(project_id,provider) DO UPDATE SET external_id=$4,credential=excluded.credential,revision=gen_random_uuid(),snapshot=NULL,synced=NULL",p,owner,provider,ext,token,&key).execute(db).await?.rows_affected()==0{return Err(missing())}
+        if sqlx::query!("INSERT INTO connections(project_id,provider,external_id,credential) SELECT id,$3,$4,pgp_sym_encrypt($5,$6) FROM projects WHERE id=$1 AND owner_id=$2 ON CONFLICT(project_id,provider) DO UPDATE SET external_id=$4,credential=excluded.credential,revision=gen_random_uuid(),snapshot=NULL,synced=NULL,refresh_due=now()",p,owner,provider,ext,token,&key).execute(db).await?.rows_affected()==0{return Err(missing())}
         return Ok(());
     }
-    let row=sqlx::query!(r#"SELECT revision,external_id,pgp_sym_decrypt(credential,$4) as "token!" FROM projects p JOIN connections c ON c.project_id=p.id WHERE p.id=$1 AND owner_id=$2 AND provider=$3"#,p,owner,provider,key).fetch_optional(db).await?.ok_or_else(missing)?;
+    refresh(db, owner, p, provider, &key, None).await
+}
+
+pub(crate) async fn refresh_scheduled(db: &Pool, p: Uuid, provider: &str, revision: Uuid) -> Result<(), ApiError> {
+    let Some(owner) = sqlx::query_scalar!(
+        "SELECT owner_id FROM projects JOIN connections ON projects.id=project_id
+        WHERE project_id=$1 AND provider=$2 AND revision=$3",
+        p,
+        provider,
+        revision
+    )
+    .fetch_optional(db)
+    .await?
+    else {
+        return Ok(());
+    };
+    let key = std::env::var("STUDIO_MASTER_KEY").map_err(|_| unavailable())?;
+    refresh(db, owner, p, provider, &key, Some(revision)).await
+}
+
+async fn refresh(
+    db: &Pool,
+    owner: Uuid,
+    p: Uuid,
+    provider: &str,
+    key: &str,
+    expected: Option<Uuid>,
+) -> Result<(), ApiError> {
+    let Some(row) = sqlx::query!(
+        r#"SELECT revision,external_id,pgp_sym_decrypt(credential,$4) as "token!"
+        FROM projects p JOIN connections c ON c.project_id=p.id
+        WHERE p.id=$1 AND owner_id=$2 AND provider=$3 AND ($5::uuid IS NULL OR revision=$5)"#,
+        p,
+        owner,
+        provider,
+        key,
+        expected
+    )
+    .fetch_optional(db)
+    .await?
+    else {
+        return if expected.is_some() { Ok(()) } else { Err(missing()) };
+    };
     let data = tokio::time::timeout(Duration::from_secs(22), pull(provider, &row.external_id, &row.token))
         .await
         .map_err(|_| unavailable())??;

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM connections WHERE provider='stripe'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0e80081dceee182a2db9da13193a04c3ee1a0afc107a5b79de0c1fde6239c750"
+}

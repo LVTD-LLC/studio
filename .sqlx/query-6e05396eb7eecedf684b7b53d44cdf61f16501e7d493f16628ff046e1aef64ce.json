@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH due AS (\n        SELECT project_id,provider FROM connections WHERE refresh_due <= now()\n        ORDER BY refresh_due LIMIT 100 FOR UPDATE SKIP LOCKED\n    )\n    UPDATE connections c SET refresh_due =\n        (date_trunc('day',now() AT TIME ZONE 'UTC' - interval '4 hours')\n            + interval '28 hours') AT TIME ZONE 'UTC'\n    FROM due WHERE c.project_id=due.project_id AND c.provider=due.provider\n    RETURNING c.project_id,c.provider,c.revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "provider",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revision",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6e05396eb7eecedf684b7b53d44cdf61f16501e7d493f16628ff046e1aef64ce"
+}

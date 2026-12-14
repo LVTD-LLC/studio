@@ -172,6 +172,7 @@ async fn run(
         #[cfg(feature = "api")]
         let tasks = {
             let mut tasks = tasks;
+            tasks.push(tokio::spawn(app::jobs::schedule_metrics(state.pool.clone())));
             tasks.push(tokio::spawn(app_auth::oauth_server::cleanup_expired(state.pool.clone())));
             tasks
         };

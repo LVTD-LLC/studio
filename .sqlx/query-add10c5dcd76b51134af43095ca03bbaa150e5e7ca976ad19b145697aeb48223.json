@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH owners AS (\n        INSERT INTO users(id,email,password_hash) VALUES\n        (gen_random_uuid(),'a@example.org','x'),(gen_random_uuid(),'b@example.org','x') RETURNING id\n    ), sites AS (INSERT INTO projects(owner_id,name) SELECT id,'Test' FROM owners RETURNING id)\n    INSERT INTO connections(project_id,provider,external_id,credential)\n    SELECT id,provider,'123',convert_to('private','UTF8') FROM sites\n    CROSS JOIN unnest(ARRAY['posthog-us','posthog-eu','openseo','stripe']) AS provider",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "add10c5dcd76b51134af43095ca03bbaa150e5e7ca976ad19b145697aeb48223"
+}
