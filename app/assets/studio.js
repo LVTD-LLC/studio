@@ -778,6 +778,67 @@
       out.append(btn("Older", () => turn(20)));
     return out;
   }
+  const checkFilters = new Map();
+  const closedGroups = new Set();
+  function checklist(id, entries) {
+    const count = status => entries.filter(e => e.status === status).length;
+    const applicable = entries.length - count("na");
+    const progress = el("progress", "");
+    progress.max = applicable || 1;
+    progress.value = count("done");
+    progress.setAttribute("aria-label", "Checklist progress");
+    const filters = row();
+    const groups = el("div", "s-checks");
+    function draw(filter) {
+      checkFilters.set(id, filter);
+      groups.replaceChildren();
+      for (const button of filters.children)
+        button.setAttribute("aria-pressed", String(filter === button.value));
+      for (const [category, items] of [...Object.entries(Object.groupBy(entries, e => e.category))].reverse()) {
+        const visible = items.filter(e => filter === "all" || e.status === filter);
+        if (!visible.length) continue;
+        const key = id + "/" + category;
+        const group = fold(category);
+        const done = items.filter(e => e.status === "done").length;
+        const total = items.filter(e => e.status !== "na").length;
+        group.firstChild.append(note(total ? done + " / " + total : "N/A"));
+        group.open = !closedGroups.has(key) || filter !== "all";
+        group.ontoggle = () => {
+          if (filter !== "all" || !group.isConnected) return;
+          if (group.open) closedGroups.delete(key);
+          else closedGroups.add(key);
+        };
+        for (const e of visible) {
+          const select = el("select", "");
+          select.setAttribute("aria-label", e.body);
+          for (const [value, label] of statuses) select.add(new Option(label, value));
+          select.value = e.status;
+          select.onchange = () => {
+            run({action: "set", project: id, entry: e.id, status: select.value});
+            select.value = e.status;
+          };
+          const remove = btn("Remove", () => {
+            if (confirm("Remove " + e.body + "?")) run({action: "remove", project: id, entry: e.id});
+          });
+          remove.setAttribute("aria-label", "Remove " + e.body);
+          group.append(row(el("span", "s-check-" + e.status, e.body), row(select, remove)));
+        }
+        groups.append(group);
+      }
+      if (!groups.childElementCount) groups.append(note(entries.length ? "No items in this filter." : "Press N to add your first item."));
+    }
+    const statuses = [["open","Open"], ["blocked","Blocked"], ["done","In place"], ["na","N/A"]];
+    for (const [value, label] of [["all","All"], ...statuses]) {
+      const button = btn(label + " · " + (value === "all" ? entries.length : count(value)), () => draw(value));
+      button.value = value;
+      filters.append(button);
+    }
+    draw(checkFilters.get(id) || "all");
+    return el("div", "s-checklist",
+      box(row(heading(applicable ? count("done") + " of " + applicable + " in place" : "No applicable items"),
+        note(count("blocked") + " blocked · " + count("na") + " excluded")), progress, filters),
+      groups);
+  }
   function detail(p) {
     const page = parts()[1],
       id = p.id;
@@ -920,8 +981,11 @@
       out.append(
         note("↑ ↓ Move · X Complete or reopen · Backspace Remove"),
       );
-    const list = box(),
-      groups = new Map();
+    if (kind === "process") {
+      out.append(checklist(id, entries));
+      return shell;
+    }
+    const list = box();
     if (kind === "task") list.classList.add("s-tasks");
     for (const e of entries) {
       const change = (status) =>
@@ -930,26 +994,7 @@
         if (confirm("Remove " + e.body + "?"))
           run({ action: "remove", project: id, entry: e.id });
       });
-      if (kind === "process") {
-        if (!groups.has(e.category)) groups.set(e.category, fold(e.category));
-        const select = el("select", "");
-        select.setAttribute("aria-label", e.body);
-        for (const [v, t] of [
-          ["open", "Not set"],
-          ["done", "In place"],
-          ["blocked", "Blocked"],
-          ["na", "N/A"],
-        ])
-          select.add(new Option(t, v));
-        select.value = e.status;
-        select.onchange = () => {
-          change(select.value);
-          select.value = e.status;
-        };
-        groups
-          .get(e.category)
-          .append(row(el("span", "", e.body), row(select, remove)));
-      } else if (kind === "task") {
+      if (kind === "task") {
         const c = el("input", "");
         c.type = "checkbox";
         c.checked = e.status === "done";
@@ -1026,10 +1071,6 @@
             markdown(e.body),
           ),
         );
-    }
-    for (const group of [...groups.values()].reverse()) {
-      group.open = true;
-      list.append(group);
     }
     if (!entries.length) list.append(note(kind === "task" ? "No tasks yet. Press N to add the first one." : "Nothing here yet."));
     out.append(list);
