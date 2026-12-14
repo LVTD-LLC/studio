@@ -30,12 +30,14 @@ fn email_link() -> Markup {
     html! { a href={ "mailto:" (CONTACT_EMAIL) } { (CONTACT_EMAIL) } }
 }
 
-pub fn about() -> Markup {
+pub fn about(state: &crate::AppState) -> Markup {
     html! {
         section class="page legal" {
             h1 { "About " (SITE_NAME) }
+            img class="studio-banner" src=(state.asset_url("studio-header.png")) width="1500" height="500" alt="";
             div class="prose" {
                 p { (super::SITE_DESCRIPTION) }
+                p { a href=(state.asset_url("studio-media-kit.zip")) download="studio-media-kit.zip" { "Download the Studio media kit (ZIP)" } }
                 h2 { "Who we are" }
                 p {
                     (SITE_NAME) " is built by " (FOUNDER) " for " (LOCATION) " of projects."

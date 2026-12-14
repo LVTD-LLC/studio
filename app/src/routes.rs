@@ -211,7 +211,7 @@ fn home(state: &SharedState, user: Option<&User>) -> Markup {
 }
 
 fn about(state: &SharedState, user: Option<&User>) -> Markup {
-    let page = Page { title: "About", path: "/about", user, body: views::company::about() };
+    let page = Page { title: "About", path: "/about", user, body: views::company::about(state) };
     views::layout(state, page)
 }
 

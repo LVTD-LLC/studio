@@ -1,0 +1,18 @@
+Studio  /  Brand kit
+
+Studio is a self-hosted dashboard for founders and agents to track projects,
+tasks, activity and business metrics in one place.
+
+Use studio-on-light on pale surfaces and studio-on-dark on dark surfaces.
+Choose SVG for print or web, transparent PNG for slides. Use the mark alone
+below 100 px of lockup width, or mono for single-ink applications. Leave
+at least a quarter of the tile width clear on all sides. Do not stretch.
+
+Avatar 1024 × 1024  /  safe for round crops
+Header 1500 × 500  /  profile banner
+Social wide 1200 × 630  /  Open Graph, LinkedIn and X
+Social square 1080 × 1080  /  feed posts
+
+Ink #181411   Paper #FFF8EF   Ember #FF7845
+Typography: Inter, semibold headings and regular body.
+Suggested alt: Studio — Your businesses. One dashboard.
