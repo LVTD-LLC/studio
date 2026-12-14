@@ -455,3 +455,15 @@ body:has(#studio) .container{max-width:1440px}
 .s-row[hidden]{display:none}
 #studio input[type=date]{padding:.5rem;border:1px solid var(--border);border-radius:.5rem;background:var(--bg);color:var(--fg);max-width:100%}
 .s-large{margin-top:1rem}
+#studio .s-update:first-child{border-top:none;padding-top:0}
+.s-byline{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.s-byline span{display:grid;place-items:center;width:1.9rem;height:1.9rem;background:var(--bg-soft);color:var(--accent);border-radius:50%;font-weight:700}
+.s-update>.s-row{margin-top:0}
+.s-update .s-md{max-width:76ch;line-height:1.75;margin-top:1rem}
+.s-md :is(ul,ol){padding-left:1.4rem;margin:.5rem 0}
+.s-md li::marker{color:var(--accent)}
+.s-md blockquote{margin:.5rem 0;padding-left:1rem;border-left:3px solid var(--accent);color:var(--fg-muted)}
+.s-md pre{overflow:auto;max-width:100%;border-radius:.5rem}
+#studio .s-md a{text-decoration:underline;text-underline-offset:.2em}
+.s-audit>div{border-bottom:1px solid var(--border);padding:.6rem 0 .85rem}
+.s-audit summary{margin-bottom:.65rem}

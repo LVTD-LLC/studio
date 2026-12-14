@@ -558,7 +558,7 @@
       list.append(line);
       return category;
     }
-    if (body) for (const line of body.split("\n")) add(...line.split("\t"));
+    if (body) for (const line of body.split(/\r?\n/)) add(...line.split("\t"));
     const form = el(
       "form",
       "s-form s-template",
@@ -824,9 +824,10 @@
   // Render the supported Markdown subset as text nodes, never untrusted HTML.
   function markdown(body) {
     const block = el("div", "s-md");
-    let code = null;
-    for (const line of body.split("\n")) {
+    let code = null, list = null;
+    for (const line of body.split(/\r?\n/)) {
       if (line.startsWith("```")) {
+        list = null;
         code = code ? null : el("pre", "");
         if (code) block.append(code);
         continue;
@@ -835,17 +836,35 @@
         code.append(line + "\n");
         continue;
       }
-      const item = el(/^#{1,6} /.test(line) ? "h3" : "div", "");
-      const content = line.replace(/^#{1,6} /, "").replace(/^[-*] /, "• ");
+      const bullet = line.match(/^\s*([-*+]|\d+\.)\s+(.+)/);
+      if (bullet) {
+        const tag = bullet[1].endsWith(".") ? "ol" : "ul";
+        if (list?.localName !== tag) {
+          list = el(tag, "");
+          if (tag === "ol") list.start = parseInt(bullet[1], 10);
+          block.append(list);
+        }
+      } else list = null;
+      const item = el(list ? "li" : /^#{1,6} /.test(line) ? "h3" : line.startsWith("> ") ? "blockquote" : "div", "");
+      const content = bullet ? bullet[2] : line.replace(/^(#{1,6}|>) /, "");
       for (const token of content.split(
-        /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*[^*]+\*)/g,
+        /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*[^*]+\*|https?:\/\/[^\s<>]+)/g,
       )) {
-        const url = token.match(/^\[(.+)\]\((https?:\/\/.+)\)$/);
-        if (url) {
-          const a = el("a", "", url[1]);
-          a.href = url[2];
+        const explicit = token.match(/^\[([^\]]+)\]\((https?:\/\/.+)\)$/);
+        if (explicit || /^https?:\/\//.test(token)) {
+          let href = explicit ? explicit[2] : token.replace(/[.,!?:;]+$/, "");
+          if (!explicit && href.endsWith(")") && !href.includes("(")) href = href.slice(0, -1);
+          if (!URL.canParse(href)) {
+            item.append(token);
+            continue;
+          }
+          const url = new URL(href);
+          const a = el("a", "", explicit ? explicit[1] : url.host + url.pathname);
+          a.href = url.href;
+          a.title = href;
           a.rel = "noreferrer";
-          item.append(a);
+          a.target = "_blank";
+          item.append(a, explicit ? "" : token.slice(href.length));
         } else if (/^\*\*[^*]+\*\*$/.test(token))
           item.append(el("strong", "", token.slice(2, -2)));
         else if (/^`[^`]+`$/.test(token))
@@ -854,9 +873,34 @@
           item.append(el("em", "", token.slice(1, -1)));
         else item.append(token);
       }
-      block.append(item);
+      (list || block).append(item);
     }
     return block;
+  }
+  function byline(actor, timestamp) {
+    const [name, ...key] = (actor || "Account").split(" · ");
+    const time = el("time", "", date(timestamp));
+    time.dateTime = timestamp;
+    return row(el("div", "s-byline",
+      el("span", "", name.slice(0, 1).toUpperCase()), el("strong", "", name),
+      key.length ? note(key.join(" · ")) : ""), time);
+  }
+  function historyFeed(events) {
+    const feed = fold("Change history · " + events.length);
+    feed.className = "s-audit";
+    const verbs = {
+      task:"Added a task", assign:"Changed assignment", set:"Changed status",
+      log:"Logged an update", cron:"Saved a cron", refresh:"Refreshed data",
+      connect:"Connected a source", disconnect:"Disconnected a source", query:"Updated SQL report",
+      checklist:"Added a checklist item", process:"Added a checklist item",
+      remove:"Removed an item", edit:"Edited project", create:"Created project",
+    };
+    for (const h of events) {
+      const entry = el("div", "", byline(h.actor, h.created), verbs[h.action] || h.action);
+      entry.title = [h.key_id, h.entry_id].filter(Boolean).join(" / ");
+      feed.append(entry);
+    }
+    return feed;
   }
   function shipping(p) {
     const s = p.sources?.github;
@@ -1102,7 +1146,7 @@
           kind === "cron"
             ? "Inventory only · Studio does not schedule these jobs"
             : kind === "log"
-              ? p.logs + " updates"
+              ? p.logs + (p.logs === 1 ? " update" : " updates")
               : kind === "task"
                 ? p.pending + " open · " + (p.tasks - p.pending) + " done"
                 : entries.length + (entries.length === 1 ? " item" : " items"),
@@ -1194,12 +1238,9 @@
         list.append(
           el(
             "article",
-            "",
-            note(
-              [e.actor, e.category, date(e.created)]
-                .filter(Boolean)
-                .join(" · "),
-            ),
+            "s-update",
+            byline(e.actor, e.created),
+            e.category && e.category !== "General" ? heading(e.category) : "",
             markdown(e.body),
           ),
         );
@@ -1214,15 +1255,7 @@
       if (offset) out.append(btn("Newer", () => more(-20)));
       if (p.logs > offset + 20 || p.history?.length === 20)
         out.append(btn("Older", () => more(20)));
-      out.append(heading("Change history"));
-      for (const h of p.history || []) {
-        const event = row(
-          el("span", "", h.actor + " · " + h.action),
-          note(date(h.created)),
-        );
-        event.title = [h.key_id, h.entry_id].filter(Boolean).join(" / ");
-        out.append(event);
-      }
+      if (p.history?.length) out.append(historyFeed(p.history));
     }
     return shell;
   }

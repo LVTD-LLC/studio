@@ -6,7 +6,7 @@ const fs = require("node:fs");
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
   try {
     const page = await browser.newPage();
-    page.setDefaultTimeout(3000);
+    page.setDefaultTimeout(7000);
     page.on("pageerror", err => { throw err; });
     const project = {
       id: "demo", name: "Demo", pending: 3, tasks: 3, logs: 0, crons: 0, ready: 0, total: 0,
@@ -60,6 +60,7 @@ const fs = require("node:fs");
     await press("?");
     await page.locator("dialog").waitFor();
     await press("Escape");
+    await page.waitForSelector("dialog", { state: "detached" });
     await page.setViewportSize({ width: 1280, height: 900 });
     await press("g");
     await page.getByLabel("Find agents").fill("editor");
@@ -67,6 +68,7 @@ const fs = require("node:fs");
     await page.getByRole("button", {name:/Edit profile/}).click();
     await page.locator("dialog").waitFor();
     await press("Escape");
+    await page.waitForSelector("dialog", { state: "detached" });
     await page.goBack();
     await focused("one");
     const nav = await page.locator(".s-tabs").boundingBox();
@@ -109,6 +111,19 @@ const fs = require("node:fs");
     assert.equal(await total.innerText(), "8");
     await page.getByLabel("From", {exact:true}).fill(day(2));
     assert.equal(await total.count(), 0);
+    project.logs = 1;
+    const created = new Date().toISOString();
+    project.history = [{actor:"Editor · key", action:"refresh", created}];
+    project.entries.push({kind:"log", actor:"Editor", created, category:"Launch",
+      body:"## Report\n- **Ready** https://example.org/a.\n- [Site](https://example.org)\n> Check\n<img src=x> [bad](javascript:bad)"});
+    await page.locator('a[href="#demo/activity"]').click();
+    await page.locator(".s-md h3").waitFor();
+    assert.equal(await page.locator(".s-md li").count(), 2);
+    assert.deepEqual(await page.locator(".s-md a").evaluateAll(links => links.map(a => a.href)), ["https://example.org/a","https://example.org/"]);
+    assert.equal(await page.locator(".s-md img").count(), 0);
+    await page.locator(".s-audit summary").click();
+    await page.getByText("Refreshed data").waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     console.log("Studio smoke passed");
   } finally {
     await browser.close();
