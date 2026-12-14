@@ -1,3 +1,6 @@
+# 2026-12-14 — Directory listings
+- Track daily public project counts from approved directory sitemaps on Overview and Projects without database access.
+
 # 2026-12-14 — PR velocity
 - Chart daily merged PRs on Overview and Projects. Keep chart settings in the project sidebar (H) and clarify that Crons is for agent jobs.
 

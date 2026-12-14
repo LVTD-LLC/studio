@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT revision,external_id,statement,CASE WHEN provider='listmonk' THEN snapshot::text END AS history,pgp_sym_decrypt(credential,$4) as \"token!\"\n        FROM projects p JOIN connections c ON c.project_id=p.id\n        WHERE p.id=$1 AND owner_id=$2 AND provider=$3 AND ($5::uuid IS NULL OR revision=$5) AND (snapshot->>'mode') IS DISTINCT FROM 'push'",
+  "query": "SELECT revision,external_id,statement,CASE WHEN provider IN ('listmonk','directory') THEN snapshot::text END AS history,pgp_sym_decrypt(credential,$4) as \"token!\"\n        FROM projects p JOIN connections c ON c.project_id=p.id\n        WHERE p.id=$1 AND owner_id=$2 AND provider=$3 AND ($5::uuid IS NULL OR revision=$5) AND (snapshot->>'mode') IS DISTINCT FROM 'push'",
   "describe": {
     "columns": [
       {
@@ -66,5 +66,5 @@
       null
     ]
   },
-  "hash": "8e4e701122ce2dee67f902c11e0a381ab6c8739ce40b7572268b7a57ccc65077"
+  "hash": "bd43f53ae27632597251fd088fc024a47ca71ff0fb86c38cc6c1358efb6c6278"
 }
