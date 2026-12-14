@@ -116,7 +116,7 @@ pub async fn revoke(pool: &PgPool, id: Uuid, user_id: Uuid) -> Result<bool, sqlx
 /// at most once a minute so authenticating stays a single statement without
 /// a write on every request.
 #[tracing::instrument(name = "api_key.authenticate", skip_all)]
-pub async fn authenticate(pool: &PgPool, token: &str) -> Result<Option<User>, sqlx::Error> {
+pub async fn authenticate(pool: &PgPool, token: &str) -> Result<Option<(User, Uuid)>, sqlx::Error> {
     if !token.starts_with(PREFIX) || token.len() > 128 {
         return Ok(None);
     }
@@ -126,19 +126,18 @@ pub async fn authenticate(pool: &PgPool, token: &str) -> Result<Option<User>, sq
                UPDATE api_keys SET last_used_at = now()
                WHERE token_hash = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
            )
-           SELECT u.id, u.email, u.created_at, u.is_admin, u.avatar_key
+           SELECT k.id as key_id,u.id, u.email, u.created_at, u.is_admin, u.avatar_key
            FROM api_keys k JOIN users u ON u.id = k.user_id
            WHERE k.token_hash = $1"#,
         hash
     )
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(|r| User {
-        id: r.id,
-        email: r.email,
-        created_at: r.created_at,
-        is_admin: r.is_admin,
-        avatar_key: r.avatar_key,
+    Ok(row.map(|r| {
+        (
+            User { id: r.id, email: r.email, created_at: r.created_at, is_admin: r.is_admin, avatar_key: r.avatar_key },
+            r.key_id,
+        )
     }))
 }
 

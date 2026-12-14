@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n SELECT jsonb_build_object('id',p.id,'name',name,'domain',domain,\n 'crons', count(*) FILTER(WHERE kind='cron'),\n 'tasks', count(*) FILTER(WHERE kind='task'),\n 'logs',(SELECT count(*) FROM entries WHERE project_id=p.id AND kind='log'),\n 'history',CASE WHEN $2::uuid IS NOT NULL THEN (SELECT jsonb_agg(h ORDER BY h.id DESC) FROM (SELECT id,actor,key_id,action,entry_id,created FROM studio_history WHERE project_id=p.id ORDER BY id DESC LIMIT 20 OFFSET $3) h) END,\n 'ready',count(*) FILTER(WHERE kind='process' AND status='done'),\n 'total',count(*) FILTER(WHERE kind='process' AND status!='na'),\n 'pending',count(*) FILTER(WHERE kind='task' AND status='open'),\n 'entries',CASE WHEN $2::uuid IS NOT NULL THEN\n (SELECT jsonb_agg(x ORDER BY x.created DESC) FROM\n (SELECT id,kind,category,body,status,created,actor FROM entries WHERE project_id=p.id AND kind!='log'\n UNION ALL (SELECT id,kind,category,body,status,created,actor FROM entries WHERE project_id=p.id AND kind='log' ORDER BY created DESC LIMIT 20 OFFSET $3)) x) END,\n 'sources',(SELECT jsonb_object_agg(provider,jsonb_build_object('id',external_id,'sql',CASE WHEN $2::uuid IS NOT NULL THEN statement END,'snapshot',snapshot,'synced',synced)) FROM connections WHERE project_id=p.id)\n )::text as \"doc!\" FROM projects p LEFT JOIN entries e ON e.project_id=p.id AND e.kind!='log'\n WHERE owner_id=$1 AND ($2::uuid IS NULL OR p.id=$2) GROUP BY p.id ORDER BY lower(name),p.id\n ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "doc!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0b4541a4d578fcacf595cb37f23ca7cbec1839ecd89f2b023d947e2d62a47657"
+}

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO connections(project_id,provider,external_id,credential,statement,snapshot,synced) SELECT id,'postgres',$3,pgp_sym_encrypt($4,$5),$6,$7::text::jsonb,now() FROM projects WHERE id=$1 AND owner_id=$2 ON CONFLICT(project_id,provider) DO UPDATE SET external_id=$3,credential=excluded.credential,statement=$6,snapshot=excluded.snapshot,synced=now(),revision=gen_random_uuid(),refresh_due=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ab71caedb7094bdab99972581e3825ef1c06ce88779fdd307a6c9c13b1050a7"
+}

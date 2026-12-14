@@ -55,7 +55,21 @@ pub fn router(state: SharedState) -> Router {
         );
     }
     let router = public
-        .route("/", public_page(&state, home))
+        .route("/", {
+            let prepared = app_core::public_page::PublicPage::new(&home(&state, None).into_string());
+            get(move |State(state): State<SharedState>, MaybeUser(user): MaybeUser, headers: HeaderMap| {
+                let prepared = prepared.clone();
+                async move {
+                    prepared.respond(&headers, || {
+                        if user.is_some() {
+                            axum::response::Redirect::to("/dashboard").into_response()
+                        } else {
+                            html(StatusCode::OK, home(&state, None))
+                        }
+                    })
+                }
+            })
+        })
         .route("/sitemap.xml", get(sitemap))
         .route("/robots.txt", get(robots))
         .route("/about", public_page(&state, about))

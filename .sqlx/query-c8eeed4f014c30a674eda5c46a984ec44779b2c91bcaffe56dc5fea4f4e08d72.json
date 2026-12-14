@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO projects(owner_id,name,domain,phase) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id",
+  "query": "INSERT INTO entries(project_id,kind,category,body,actor)\n                SELECT id,$1,$2,$3,$6 FROM projects WHERE id=$4 AND owner_id=$5 RETURNING id",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "projects",
+            "table": "entries",
             "name": "id"
           }
         }
@@ -17,9 +17,11 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
+        "Text",
+        "Text",
         "Uuid",
-        "Text",
-        "Text",
+        "Uuid",
         "Text"
       ]
     },
@@ -27,5 +29,5 @@
       false
     ]
   },
-  "hash": "9178d5a5a34720e82dfd436427dfcbd9fe45d18bfd34bd546b8fdad9d8df6ddb"
+  "hash": "c8eeed4f014c30a674eda5c46a984ec44779b2c91bcaffe56dc5fea4f4e08d72"
 }

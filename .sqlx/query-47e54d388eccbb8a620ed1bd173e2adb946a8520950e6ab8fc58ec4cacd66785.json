@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(a.name,k.name)||' · '||k.prefix as \"label!\" FROM api_keys k LEFT JOIN agents a ON a.key_id=k.id WHERE k.id=$1 AND k.user_id=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "label!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "47e54d388eccbb8a620ed1bd173e2adb946a8520950e6ab8fc58ec4cacd66785"
+}

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entries e SET body=$1,category=$2,actor=$3 FROM projects p WHERE e.project_id=p.id AND p.id=$4 AND p.owner_id=$5 AND e.id=$6 AND kind='cron'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e24bcb4b640063bcd7ed0b120b1675fa8e4a6da496c71a999c1d15d53e11fa96"
+}

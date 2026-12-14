@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE connections SET statement=$1,snapshot=$2::text::jsonb,synced=now(),revision=gen_random_uuid() WHERE project_id=$3 AND provider='postgres' AND revision=$4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "25b8b828cac73773dfecb85e7e8e8e1e47e36547df769d718b6ed88a7ac1b433"
+}

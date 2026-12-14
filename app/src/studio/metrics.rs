@@ -1,3 +1,4 @@
+mod postgres;
 use super::*;
 use app_core::Pool;
 use reqwest::Client;
@@ -19,7 +20,7 @@ fn unavailable() -> ApiError {
 }
 pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Result<(), ApiError> {
     let provider = field(c.provider.as_deref(), 20)?;
-    if !matches!(provider, "posthog-us" | "posthog-eu" | "openseo" | "stripe") {
+    if !matches!(provider, "posthog-us" | "posthog-eu" | "openseo" | "stripe" | "postgres") {
         return Err(invalid());
     }
     if c.action == "disconnect" {
@@ -30,6 +31,16 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
         .ok()
         .filter(|s| s.len() >= 32)
         .ok_or_else(|| Status(StatusCode::SERVICE_UNAVAILABLE, "Configure STUDIO_MASTER_KEY first.".into()))?;
+    if c.action == "query" {
+        if provider != "postgres" {
+            return Err(invalid());
+        }
+        let sql = field(c.sql.as_deref(), 8000)?;
+        let r=sqlx::query!(r#"SELECT external_id,revision,pgp_sym_decrypt(credential,$3) AS "password!" FROM connections JOIN projects ON project_id=id WHERE project_id=$1 AND owner_id=$2 AND provider='postgres'"#,p,owner,&key).fetch_optional(db).await?.ok_or_else(missing)?;
+        let result = postgres::report(db, owner, p, &r.external_id, &r.password, sql).await?;
+        if sqlx::query!("UPDATE connections SET statement=$1,snapshot=$2::text::jsonb,synced=now(),revision=gen_random_uuid() WHERE project_id=$3 AND provider='postgres' AND revision=$4",sql,result.to_string(),p,r.revision).execute(db).await?.rows_affected()==0{return Err(missing())}
+        return Ok(());
+    }
     if c.action == "connect" {
         let token = field(c.credential.as_deref(), 1024)?;
         let ext = c.external_id.as_deref().unwrap_or("").trim();
@@ -40,6 +51,12 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
             || (provider == "openseo" && !token.starts_with("Basic "))
         {
             return Err(invalid());
+        }
+        if provider == "postgres" {
+            let sql = field(c.sql.as_deref(), 8000)?;
+            let result = postgres::report(db, owner, p, ext, token, sql).await?;
+            if sqlx::query!("INSERT INTO connections(project_id,provider,external_id,credential,statement,snapshot,synced) SELECT id,'postgres',$3,pgp_sym_encrypt($4,$5),$6,$7::text::jsonb,now() FROM projects WHERE id=$1 AND owner_id=$2 ON CONFLICT(project_id,provider) DO UPDATE SET external_id=$3,credential=excluded.credential,statement=$6,snapshot=excluded.snapshot,synced=now(),revision=gen_random_uuid(),refresh_due=now()",p,owner,ext,token,&key,sql,result.to_string()).execute(db).await?.rows_affected()==0{return Err(missing())}
+            return Ok(());
         }
         if sqlx::query!("INSERT INTO connections(project_id,provider,external_id,credential) SELECT id,$3,$4,pgp_sym_encrypt($5,$6) FROM projects WHERE id=$1 AND owner_id=$2 ON CONFLICT(project_id,provider) DO UPDATE SET external_id=$4,credential=excluded.credential,revision=gen_random_uuid(),snapshot=NULL,synced=NULL,refresh_due=now()",p,owner,provider,ext,token,&key).execute(db).await?.rows_affected()==0{return Err(missing())}
         return Ok(());
@@ -73,7 +90,7 @@ async fn refresh(
     expected: Option<Uuid>,
 ) -> Result<(), ApiError> {
     let Some(row) = sqlx::query!(
-        r#"SELECT revision,external_id,pgp_sym_decrypt(credential,$4) as "token!"
+        r#"SELECT revision,external_id,statement,pgp_sym_decrypt(credential,$4) as "token!"
         FROM projects p JOIN connections c ON c.project_id=p.id
         WHERE p.id=$1 AND owner_id=$2 AND provider=$3 AND ($5::uuid IS NULL OR revision=$5)"#,
         p,
@@ -87,9 +104,14 @@ async fn refresh(
     else {
         return if expected.is_some() { Ok(()) } else { Err(missing()) };
     };
-    let data = tokio::time::timeout(Duration::from_secs(22), pull(provider, &row.external_id, &row.token))
-        .await
-        .map_err(|_| unavailable())??;
+    let data = if provider == "postgres" {
+        postgres::report(db, owner, p, &row.external_id, &row.token, row.statement.as_deref().ok_or_else(invalid)?)
+            .await?
+    } else {
+        tokio::time::timeout(Duration::from_secs(22), pull(provider, &row.external_id, &row.token))
+            .await
+            .map_err(|_| unavailable())??
+    };
     if sqlx::query!("UPDATE connections SET snapshot=$1::text::jsonb,synced=now() WHERE project_id=$2 AND provider=$3 AND revision=$4",data.to_string(),p,provider,row.revision).execute(db).await?.rows_affected()==0{return Err(missing())}
     Ok(())
 }
@@ -102,7 +124,11 @@ async fn fetch(r: reqwest::RequestBuilder) -> Result<Value, ApiError> {
 async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
     let today = OffsetDateTime::now_utc().date();
     let start = today - time::Duration::days(30);
+    let empty_days =
+        || -> BTreeMap<String, i64> { (0..30).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect() };
     if provider == "openseo" {
+        let mut counts = empty_days();
+        let mut exposure = empty_days();
         let v=fetch(CLIENT.post("https://openseo.lvtd.dev/mcp").header("Authorization",key).header("Accept","application/json, text/event-stream").json(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_search_console_performance","arguments":{"projectId":id,"dimensions":["date"],"startDate":start.to_string(),"endDate":(today-time::Duration::DAY).to_string()}}}))).await?;
         let data = &v["result"]["structuredContent"];
         if data["ok"] != true {
@@ -111,15 +137,22 @@ async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
         let mut clicks = 0;
         let mut impressions = 0;
         for r in data["rows"].as_array().ok_or_else(unavailable)? {
+            if let Some(date) = r["date"].as_str().or_else(|| r["keys"][0].as_str()) {
+                counts.insert(date.into(), r["clicks"].as_i64().ok_or_else(unavailable)?);
+                exposure.insert(date.into(), r["impressions"].as_i64().ok_or_else(unavailable)?);
+            }
             clicks += r["clicks"].as_u64().ok_or_else(unavailable)?;
             impressions += r["impressions"].as_u64().ok_or_else(unavailable)?;
         }
-        return Ok(json!({"clicks":clicks,"impressions":impressions,"from":start.to_string()}));
+        return Ok(
+            json!({"series":{"Clicks":counts,"Impressions":exposure},"clicks":clicks,"impressions":impressions,"from":start.to_string()}),
+        );
     }
     if provider == "stripe" {
         let mut cursor = None;
         let mut totals = BTreeMap::<String, i64>::new();
         let mut payments = 0;
+        let mut series = BTreeMap::<String, BTreeMap<String, i64>>::new();
         for _ in 0..50 {
             let mut r = CLIENT.get("https://api.stripe.com/v1/charges").bearer_auth(key).query(&[
                 ("limit", 100),
@@ -137,14 +170,19 @@ async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
             for charge in rows {
                 if charge["paid"] == true && charge["captured"] == true {
                     let currency = charge["currency"].as_str().ok_or_else(unavailable)?.to_owned();
-                    *totals.entry(currency).or_default() +=
-                        charge["amount_captured"].as_i64().ok_or_else(unavailable)?
-                            - charge["amount_refunded"].as_i64().ok_or_else(unavailable)?;
+                    let amount = charge["amount_captured"].as_i64().ok_or_else(unavailable)?
+                        - charge["amount_refunded"].as_i64().ok_or_else(unavailable)?;
+                    *totals.entry(currency.clone()).or_default() += amount;
+                    let day = OffsetDateTime::from_unix_timestamp(charge["created"].as_i64().ok_or_else(unavailable)?)
+                        .map_err(|_| unavailable())?
+                        .date()
+                        .to_string();
+                    *series.entry(currency).or_insert_with(empty_days).entry(day).or_default() += amount;
                     payments += 1;
                 }
             }
             if page["has_more"] == false {
-                return Ok(json!({"payments":payments,"minor_units":totals,"from":start.to_string()}));
+                return Ok(json!({"series":series,"payments":payments,"minor_units":totals,"from":start.to_string()}));
             }
             cursor = Some(rows.last().and_then(|r| r["id"].as_str()).ok_or_else(unavailable)?.to_owned());
         }

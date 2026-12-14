@@ -7,159 +7,767 @@
     n.append(...children);
     return n;
   };
-  const heading = t => el("h2","",t);
-  const note = t => el("small","",t);
-  const row = (...x) => el("div","s-row",...x);
-  const box = (...x) => el("section","s-card",...x);
-  const fold = (label,...x) => el("details","",el("summary","",label),...x);
-  const btn = (label,fn) => {
-    const b = el("button","btn",label);
+  const heading = (t) => el("h2", "", t);
+  const note = (t) => el("small", "", t);
+  const row = (...x) => el("div", "s-row", ...x);
+  const box = (...x) => el("section", "s-card", ...x);
+  const fold = (label, ...x) =>
+    el("details", "", el("summary", "", label), ...x);
+  const btn = (label, fn) => {
+    const b = el("button", "btn", label);
     b.type = "button";
     b.onclick = fn;
     return b;
   };
-  const date = t => new Date(t).toLocaleString();
-  const providers = ["posthog-us","posthog-eu","openseo","stripe"];
-  const notice = el("p","s-error");
-  notice.setAttribute("role","alert");
+  const date = (t) => new Date(t).toLocaleString();
+  const providers = ["posthog-us", "posthog-eu", "openseo", "stripe"];
+  const notice = el("p", "s-error");
+  notice.setAttribute("role", "alert");
   root.before(notice);
   let request = 0;
   let offset = 0;
+  const link = (text, hash) => {
+    const a = el("a", "", text);
+    a.href = "#" + hash;
+    return a;
+  };
+  const go = (hash) => {
+    location.hash = hash;
+  };
+  const parts = () => location.hash.slice(1).split("/");
+  const shortcuts = new Map();
+  function shortcut(key, node) {
+    node.setAttribute("aria-keyshortcuts", key);
+    node.append(el("kbd", "", key.toUpperCase()));
+    shortcuts.set(key, () => node.click());
+    return node;
+  }
+  function dialog(title, content) {
+    const d = el(
+      "dialog",
+      "s-card",
+      row(
+        heading(title),
+        btn("Close · Esc", () => d.close()),
+      ),
+      content,
+    );
+    d.setAttribute("aria-label", title);
+    d.onclose = () => d.remove();
+    root.append(d);
+    d.showModal();
+    d.querySelector("input,textarea")?.focus();
+  }
+  addEventListener("keydown", (e) => {
+    if (e.altKey || e.metaKey || e.ctrlKey) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && e.target.form) {
+        e.preventDefault();
+        e.target.form.requestSubmit();
+      }
+      return;
+    }
+    if (
+      e.isComposing ||
+      root.inert ||
+      e.repeat ||
+      root.querySelector("dialog") ||
+      e.target.matches("input,select,textarea,[contenteditable]")
+    )
+      return;
+    const k = e.key.toLowerCase();
+    if (k === "?")
+      dialog(
+        "Keyboard shortcuts",
+        el(
+          "p",
+          "",
+          "N · new project or add item. 1–9 · open by position. P · portfolio. T · tasks. C · checklist. R · crons. A · activity. E · edit. D · data. G · agents. / · focus editor. Esc · back. Ctrl/⌘ Enter · submit. Use Tab and Enter for individual controls.",
+        ),
+      );
+    else if (k === "escape") go(parts()[1] ? parts()[0] : "");
+    else if (k === "/") {
+      e.preventDefault();
+      root.querySelector("textarea,input:not([type=checkbox])")?.focus();
+    } else if (shortcuts.has(k)) {
+      e.preventDefault();
+      shortcuts.get(k)();
+    }
+  });
   const route = () => {
     offset = 0;
-    const project = location.hash.slice(1);
-    run(project ? {action:"show",project} : {action:"list"});
+    const [project] = parts();
+    run(
+      project === "agents"
+        ? { action: "agents" }
+        : project
+          ? { action: "show", project }
+          : { action: "list" },
+    );
   };
   async function run(cmd) {
+    if (root.inert && !["show", "agents", "list"].includes(cmd.action)) return;
     const seq = ++request;
     notice.textContent = "";
     root.inert = true;
-    root.setAttribute("aria-busy","true");
+    root.setAttribute("aria-busy", "true");
     try {
-      const r = await fetch("/dashboard/studio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cmd),cache:"no-store"});
-      if(r.redirected){location.assign("/sign-in");return;}
-      const data = await r.json();
-      if(seq !== request)return;
-      if(!r.ok)throw Error(data.error || "Could not save.");
-      if(cmd.action === "create") {
-        history.pushState(null,"","#"+data.projects[0].id);
-        offset=0;
+      const r = await fetch("/dashboard/studio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cmd),
+        cache: "no-store",
+      });
+      if (r.redirected) {
+        location.assign("/sign-in");
+        return;
       }
-      if(cmd.action !== "show")offset=0;
-      const scroll = window.scrollY;
-      root.replaceChildren(cmd.action==="list" ? portfolio(data.projects) : detail(data.projects[0]));
-      window.scrollTo(0,["list","create"].includes(cmd.action)?0:scroll);
-    } catch(e) {
-      notice.textContent = e.message;
-      notice.scrollIntoView();
-      if(!root.querySelector("form"))root.replaceChildren(btn("Back to portfolio",()=>{history.replaceState(null,"",location.pathname);route();}));
+      const data = await r.json();
+      if (seq !== request) return;
+      if (!r.ok) throw Error(data.error || "Could not save.");
+      if (cmd.action === "create" || cmd.action === "edit")
+        history.pushState(null, "", "#" + data.projects[0].id);
+      if (cmd.action !== "show") offset = 0;
+      shortcuts.clear();
+      const page = data.keys
+        ? agents(data.keys)
+        : cmd.action === "list"
+          ? portfolio(data.projects)
+          : detail(data.projects[0]);
+      root.replaceChildren(page);
+      if (["list", "create", "edit"].includes(cmd.action))
+        window.scrollTo(0, 0);
+    } catch (e) {
+      if (seq !== request) return;
+      const d = root.querySelector("dialog");
+      if (d) {
+        d.querySelector(".s-error")?.remove();
+        d.append(el("p", "s-error", e.message));
+      } else {
+        notice.textContent = e.message;
+        notice.scrollIntoView();
+        if (!root.querySelector("a"))
+          root.replaceChildren(
+            link("Back to portfolio", ""),
+            btn("Retry", route),
+          );
+      }
     } finally {
-      if(seq===request){root.inert=false;root.removeAttribute("aria-busy");}
+      if (seq === request) {
+        root.inert = false;
+        root.removeAttribute("aria-busy");
+      }
     }
   }
-  function form(action,project,fields,label,values={}) {
-    const f = el("form","s-form");
-    for(const [name,title,options] of fields) {
-      const i = document.createElement(options?"select":name==="body"&&action==="log"?"textarea":"input");
-      if(options)for(const x of options)i.add(new Option(x,x));
-      if(name==="credential"){i.type="password";i.autocomplete="new-password";}
-      i.name=name;
-      if(values[name])i.value=values[name];
-      i.required=!["external_id","category","domain","phase"].includes(name);
-      i.maxLength=name==="body"?(action==="log"?4000:300):name==="credential"?1024:253;
-      f.append(el("label","",title,i));
+  function form(action, project, fields, label, values = {}, extra = {}) {
+    const f = el("form", "s-form");
+    for (const [name, title, options] of fields) {
+      const multi = name === "sql" || (name === "body" && action === "log");
+      const i = document.createElement(
+        options ? "select" : multi ? "textarea" : "input",
+      );
+      if (options) for (const x of options) i.add(new Option(x, x));
+      if (name === "credential") {
+        i.type = "password";
+        i.autocomplete = "new-password";
+      }
+      if (name === "image") i.type = "url";
+      i.name = name;
+      if (values[name]) i.value = values[name];
+      i.required =
+        !["external_id", "category", "domain"].includes(name) ||
+        action === "cron";
+      i.maxLength =
+        name === "sql"
+          ? 8000
+          : name === "body"
+            ? action === "log"
+              ? 4000
+              : 300
+            : name === "credential"
+              ? 1024
+              : name === "image"
+                ? 2048
+                : name === "category"
+                  ? 60
+                  : 253;
+      f.append(el("label", multi ? "s-wide" : "", title, i));
     }
-    f.append(el("button","btn btn-primary",label));
-    f.onsubmit=e=>{
+    f.append(el("button", "btn btn-primary", label));
+    f.onsubmit = (e) => {
       e.preventDefault();
-      const v=Object.fromEntries(new FormData(f));
-      if(!v.category)delete v.category;
-      if(action==="connect"&&values.sources?.[v.provider]&&!confirm("Replace this connection and clear its snapshot?"))return;
-      run({action,project,...v});
+      const v = Object.fromEntries(new FormData(f));
+      if (!v.category) delete v.category;
+      if (
+        action === "connect" &&
+        values.sources?.[v.provider || extra.provider] &&
+        !confirm("Replace this connection?")
+      )
+        return;
+      run({ action, project, ...v, ...extra });
     };
     return f;
   }
-  const fields=[["name","Project name"],["domain","Domain · example.com"],["phase","Phase"]];
-  function readiness(p) {
-    const meter=el("progress","");
-    meter.max=p.total||1;meter.value=p.ready;
-    return el("div","s-ready",row(note("Processes in place"),el("strong","",p.ready+" / "+p.total)),meter,note(p.pending+" open tasks"));
-  }
-  function metrics(p,full) {
-    const grid=el("div","s-grid");
-    for(const [provider,s] of Object.entries(p.sources||{})){
-      const d=s.snapshot;
-      const card=box(note(provider.toUpperCase()+" · 30 DAYS"));
-      if(!d)card.append(heading("Awaiting first sync"));
-      else if(d.days){
-        const chart=el("div","s-chart");
-        const max=Math.max(1,...Object.values(d.days));
-        for(const [day,count] of Object.entries(d.days)){
-          const bar=el("div","");
-          bar.style.height=Math.max(2,100*count/max)+"%";
-          bar.title=day+" · "+count+" views";
-          chart.append(bar);
-        }
-        card.append(heading(d.views.toLocaleString()+" views"),chart,row(note(Object.keys(d.days)[0]),note(Object.keys(d.days).at(-1))));
-      } else if(d.minor_units){
-        for(const [cc,n] of Object.entries(d.minor_units)){
-          const fmt=new Intl.NumberFormat(undefined,{style:"currency",currency:cc});
-          card.append(heading(fmt.format(n/10**fmt.resolvedOptions().maximumFractionDigits)));
-        }
-        card.append(el("p","",d.payments+" payments · less refunds, before fees"));
-      } else card.append(heading(d.clicks+" clicks"),el("p","",d.impressions.toLocaleString()+" impressions"));
-      if(s.synced)card.append(note("Updated "+date(s.synced)+" · Daily at 04:00 UTC"));
-      if(full)card.append(row(btn("Refresh",()=>run({action:"refresh",project:p.id,provider})),btn("Disconnect",()=>{if(confirm("Remove credential and metrics?"))run({action:"disconnect",project:p.id,provider});})));
-      grid.append(card);
+  const total = (a) => a.reduce((s, n) => s + n, 0);
+  function trend(label, days, currency) {
+    const entries = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
+    const a = entries.map(([, n]) => n);
+    const fmt = currency
+      ? new Intl.NumberFormat(undefined, { style: "currency", currency })
+      : new Intl.NumberFormat();
+    const format = (n) =>
+      fmt.format(
+        n / (currency ? 10 ** fmt.resolvedOptions().maximumFractionDigits : 1),
+      );
+    const current = total(a.slice(-7)),
+      prior = total(a.slice(-14, -7)),
+      diff = current - prior;
+    const up = diff > 0;
+    const comparable =
+      a.length >= 14 &&
+      entries
+        .slice(-14)
+        .every(
+          ([day], i) =>
+            Date.parse(day) - Date.parse(entries.at(-14)[0]) === i * 86400000,
+        );
+    const delta = !comparable
+      ? ""
+      : !diff
+        ? "0%"
+        : (up ? "↑ " : "↓ ") +
+          (prior
+            ? Math.round(Math.abs(diff / prior) * 100) + "%"
+            : format(Math.abs(diff)));
+    const meter = el(
+      "div",
+      "s-metric",
+      note(label),
+      el(
+        "div",
+        "",
+        el("strong", "", format(total(a))),
+        el("span", !diff ? "" : up ? "gain" : "loss", delta),
+      ),
+    );
+    meter.title =
+      entries[0]?.[0] +
+      " – " +
+      entries.at(-1)?.[0] +
+      (comparable
+        ? " · Last 7: " + format(current) + " · Previous 7: " + format(prior)
+        : "");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 124 30");
+    const min = Math.min(...a, 0),
+      range = Math.max(...a, 0) - min || 1;
+    const points = a.map((n, i) => [
+      2 + (120 * i) / Math.max(1, a.length - 1),
+      27 - (24 * (n - min)) / range,
+    ]);
+    for (const [line, color] of [
+      [points, "var(--border-strong)"],
+      [
+        points.slice(-8),
+        comparable && diff ? (up ? "#169368" : "#d35f41") : "var(--accent)",
+      ],
+    ]) {
+      const path = document.createElementNS(svg.namespaceURI, "polyline");
+      path.setAttribute("points", line.join(" "));
+      path.setAttribute("stroke", color);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke-width", "2");
+      path.setAttribute("stroke-linejoin", "round");
+      svg.append(path);
     }
+    points.forEach(([x], i) => {
+      const hit = document.createElementNS(svg.namespaceURI, "rect");
+      const title = document.createElementNS(svg.namespaceURI, "title");
+      const width = 120 / Math.max(1, a.length - 1);
+      title.textContent = entries[i][0] + " · " + format(a[i]);
+      hit.setAttribute("x", x - width / 2);
+      hit.setAttribute("width", width);
+      hit.setAttribute("height", "30");
+      hit.setAttribute("fill", "transparent");
+      hit.append(title);
+      svg.append(hit);
+    });
+    meter.append(svg);
+    return meter;
+  }
+  function table(rows) {
+    if (!rows.length) return note("No rows");
+    const columns = Object.keys(rows[0]);
+    const t = el(
+      "table",
+      "",
+      el("tr", "", ...columns.map((x) => el("th", "", x))),
+    );
+    for (const r of rows)
+      t.append(
+        el(
+          "tr",
+          "",
+          ...columns.map((x) =>
+            el(
+              "td",
+              "",
+              typeof r[x] === "string" ? r[x] : (JSON.stringify(r[x]) ?? ""),
+            ),
+          ),
+        ),
+      );
+    return el("div", "s-scroll", t);
+  }
+  function metrics(p, full = false) {
+    const grid = el("div", "s-metrics");
+    for (const [provider, s] of Object.entries(p.sources || {})) {
+      const d = s.snapshot;
+      if (!d) {
+        grid.append(note(provider + " · pending"));
+        continue;
+      }
+      if (d.days) grid.append(trend("Pageviews", d.days));
+      else if (d.rows) {
+        let plotted = false;
+        for (const key of Object.keys(d.rows[0] || {})) {
+          if (
+            key === "day" ||
+            !d.rows.every(
+              (r) => typeof r[key] === "number" && typeof r.day === "string",
+            )
+          )
+            continue;
+          const days = Object.fromEntries(d.rows.map((r) => [r.day, r[key]]));
+          if (Object.keys(days).length !== d.rows.length) continue;
+          grid.append(trend(key.replaceAll("_", " "), days));
+          plotted = true;
+        }
+        if (!plotted) grid.append(note(d.rows.length + " SQL rows"));
+      } else if (d.series && Object.keys(d.series).length) {
+        for (const [label, days] of Object.entries(d.series))
+          grid.append(
+            trend(
+              d.minor_units ? "Net " + label.toUpperCase() : label,
+              days,
+              d.minor_units ? label : null,
+            ),
+          );
+      } else if (d.minor_units) {
+        grid.append(note(d.payments + " payments"));
+        for (const [cc, v] of Object.entries(d.minor_units))
+          grid.append(trend(cc, { [d.from]: v }, cc));
+      } else
+        grid.append(
+          note(d.clicks + " clicks · " + d.impressions + " impressions"),
+        );
+    }
+    if (!grid.childElementCount)
+      grid.append(link("Connect data", p.id + "/data"));
+    if (full) grid.classList.add("s-large");
     return grid;
   }
-  function portfolio(items){
-    const add=fold("+ New project",form("create",undefined,[["name","Project name"]],"Create project"));
-    add.open=!items.length;
-    const out=el("div","",note("STUDIO   /   OVERVIEW"),el("h1","","Portfolio"),box(add));
-    if(!items.length)out.append(heading("Start with one business."),el("p","","Each project starts with 33 processes to review. Add tasks, connect your data and give agents a place to report."));
-    for(const p of items){
-      const a=el("a","",p.name+" ↗");a.href="#"+p.id;
-      out.append(box(row(heading(a),note([p.phase,p.domain].filter(Boolean).join(" · "))),readiness(p),metrics(p,false)));
+  function portfolio(items) {
+    const add = shortcut(
+      "n",
+      btn("+ Project", () =>
+        dialog(
+          "New project",
+          form(
+            "create",
+            undefined,
+            [["name", "Project name"]],
+            "Create project",
+          ),
+        ),
+      ),
+    );
+    const out = el(
+      "div",
+      "",
+      row(
+        el("h1", "", "Portfolio"),
+        row(shortcut("g", link("Agents", "agents")), add),
+      ),
+      note(
+        "30 days for connected services · SQL totals cover returned days · arrows compare last 7 vs previous 7 · ? shortcuts",
+      ),
+    );
+    if (!items.length) out.append(heading("Create your first project."));
+    items.forEach((p, i) => {
+      const a = link(p.name, p.id);
+      if (i < 9) shortcut(String(i + 1), a);
+      out.append(
+        el(
+          "section",
+          "s-line",
+          el(
+            "div",
+            "",
+            heading(a),
+            note(p.pending + " open · " + p.ready + "/" + p.total + " checks"),
+          ),
+          metrics(p),
+        ),
+      );
+    });
+    return out;
+  }
+  function agents(keys) {
+    const settings = link("Create or revoke a key in Settings ↗", "");
+    settings.href = "/settings";
+    const out = el(
+      "div",
+      "",
+      shortcut("p", link("← Portfolio", "")),
+      el("h1", "", "Agents"),
+      settings,
+      el(
+        "p",
+        "",
+        "Assign one identity per API key. Revoking the key retires its profile. Past actions retain the original name and key ID.",
+      ),
+    );
+    for (const k of keys) {
+      const img = el("img", "");
+      img.width = img.height = 48;
+      img.referrerPolicy = "no-referrer";
+      img.alt = "";
+      if (k.image) img.src = k.image;
+      const f = form(
+        "agent",
+        undefined,
+        [
+          ["name", "Name"],
+          ["role", "Role"],
+          ["body", "Description"],
+          ["image", "Image · HTTPS URL"],
+        ],
+        "Save profile",
+        k,
+        { entry: k.entry },
+      );
+      out.append(
+        box(
+          row(
+            heading(k.name || k.label),
+            note(k.label + " · " + k.prefix),
+            k.image ? img : "",
+          ),
+          f,
+        ),
+      );
     }
     return out;
   }
-  function detail(p){
-    const back=el("a","","← Portfolio");back.href="#";
-    const out=el("div","",back,el("h1","",p.name),row(note([p.domain,p.phase].filter(Boolean).join(" / ")),fold("Edit project",form("edit",p.id,fields,"Save",p))),metrics(p,true));
-    out.append(box(fold("Connect a data source",note("Use a read-only key. PostHog: project ID and personal key. OpenSEO: project ID and Basic authorization header. Stripe: restricted Charges read key; leave ID blank for a single account. Sync starts within a minute, then runs daily at 04:00 UTC."),
-      form("connect",p.id,[["provider","Source",providers],["external_id","Project or account ID"],["credential","Credential"]],"Connect",p))));
-    const entries=p.entries||[];
-    const processes=box(heading("Processes"),readiness(p),fold("+ Add process",form("process",p.id,[["category","Group"],["body","Process"]],"Add")));
-    const tasks=box(heading("Tasks"),form("task",p.id,[["body","Quick task"]],"Add"));
-    const logs=box(heading("Activity"),fold("+ Log update",form("log",p.id,[["category","Source"],["body","Update"]],"Post")));
-    const groups=new Map();
-    for(const e of entries){
-      const change=status=>run({action:"set",project:p.id,entry:e.id,status});
-      if(e.kind==="process"){
-        if(!groups.has(e.category))groups.set(e.category,fold(e.category));
-        const select=el("select","");
-        select.setAttribute("aria-label",e.body);
-        for(const [v,t] of [["open","Not set"],["done","In place"],["blocked","Blocked"],["na","N/A"]])select.add(new Option(t,v));
-        select.value=e.status;
-        select.onchange=()=>{change(select.value);select.value=e.status;};
-        groups.get(e.category).append(row(el("span","",e.body),select));
-      }else if(e.kind==="task"){
-        const c=el("input","");c.type="checkbox";c.checked=e.status==="done";
-        c.onchange=()=>{change(c.checked?"done":"open");c.checked=!c.checked;};
-        tasks.append(el("label","s-task",c,e.body));
-      }else logs.append(el("article","",note(e.category+" · "+date(e.created)),el("p","",e.body)));
+  function sources(p) {
+    const out = el("div", "");
+    for (const [provider, s] of Object.entries(p.sources || {})) {
+      const card = box(
+        row(heading(provider), note(s.synced ? date(s.synced) : "Pending")),
+        row(
+          btn("Refresh", () =>
+            run({ action: "refresh", project: p.id, provider }),
+          ),
+          btn("Disconnect", () => {
+            if (confirm("Remove credential and metrics?"))
+              run({ action: "disconnect", project: p.id, provider });
+          }),
+        ),
+      );
+      if (provider === "postgres")
+        card.append(
+          form("query", p.id, [["sql", "Read-only SQL"]], "Run & save", s, {
+            provider,
+          }),
+          table(s.snapshot?.rows || []),
+        );
+      out.append(card);
     }
-    for(const group of [...groups.values()].reverse()){group.open=true;processes.append(group);}
-    if(offset||entries.filter(e=>e.kind==="log").length===20){
-      const page=n=>{offset+=n;run({action:"show",project:p.id,offset});};
-      if(offset)logs.append(btn("Newer",()=>page(-20)));
-      if(entries.filter(e=>e.kind==="log").length===20)logs.append(btn("Older",()=>page(20)));
-    }
-    out.append(el("div","s-grid",el("div","",tasks,logs),processes));
+    out.append(
+      box(
+        heading("Connect service"),
+        note(
+          "PostHog: project ID and personal key. OpenSEO: project ID and Basic header. Stripe: restricted Charges read key; leave ID blank for single account. Sync daily at 04:00 UTC.",
+        ),
+        form(
+          "connect",
+          p.id,
+          [
+            ["provider", "Source", providers],
+            ["external_id", "Project or account ID"],
+            ["credential", "Credential"],
+          ],
+          "Connect",
+          p,
+        ),
+      ),
+      box(
+        heading("PostgreSQL"),
+        note(
+          "Use an approved target and a dedicated read-only password. Return up to 100 rows. For charts, return one day per row as day plus numeric columns. SQL and results are visible to your agents.",
+        ),
+        form(
+          "connect",
+          p.id,
+          [
+            ["external_id", "Target alias"],
+            ["credential", "Password"],
+            ["sql", "SELECT statement"],
+          ],
+          "Connect & run",
+          p,
+          { provider: "postgres" },
+        ),
+      ),
+    );
     return out;
   }
-  addEventListener("hashchange",()=>{scrollTo(0,0);route();});
+  // Render the supported Markdown subset as text nodes, never untrusted HTML.
+  function markdown(body) {
+    const block = el("div", "s-md");
+    let code = null;
+    for (const line of body.split("\n")) {
+      if (line.startsWith("```")) {
+        code = code ? null : el("pre", "");
+        if (code) block.append(code);
+        continue;
+      }
+      if (code) {
+        code.append(line + "\n");
+        continue;
+      }
+      const item = el(/^#{1,6} /.test(line) ? "h3" : "div", "");
+      const content = line.replace(/^#{1,6} /, "").replace(/^[-*] /, "• ");
+      for (const token of content.split(
+        /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*[^*]+\*)/g,
+      )) {
+        const url = token.match(/^\[(.+)\]\((https?:\/\/.+)\)$/);
+        if (url) {
+          const a = el("a", "", url[1]);
+          a.href = url[2];
+          a.rel = "noreferrer";
+          item.append(a);
+        } else if (/^\*\*[^*]+\*\*$/.test(token))
+          item.append(el("strong", "", token.slice(2, -2)));
+        else if (/^`[^`]+`$/.test(token))
+          item.append(el("code", "", token.slice(1, -1)));
+        else if (/^\*[^*]+\*$/.test(token))
+          item.append(el("em", "", token.slice(1, -1)));
+        else item.append(token);
+      }
+      block.append(item);
+    }
+    return block;
+  }
+  function detail(p) {
+    const page = parts()[1],
+      id = p.id;
+    const tabs = [
+      ["tasks", "t", "Tasks", p.pending + " open / " + p.tasks],
+      ["checklist", "c", "Checklist", p.ready + " / " + p.total],
+      ["crons", "r", "Crons", p.crons],
+      ["activity", "a", "Activity", p.logs + " updates"],
+      ["data", "d", "Data"],
+      ["edit", "e", "Edit"],
+    ];
+    const nav = el("nav", "s-tabs");
+    const out = el(
+      "div",
+      "",
+      row(
+        shortcut("p", link("← Portfolio", "")),
+        shortcut("g", link("Agents", "agents")),
+      ),
+      page ? link(p.name, id) : note(p.domain || "Project"),
+      el("h1", "", tabs.find((t) => t[0] === page)?.[2] || p.name),
+      nav,
+    );
+    for (const [path, key, label, count] of tabs) {
+      const a = shortcut(key, link(label, id + "/" + path));
+      if (page === path) a.setAttribute("aria-current", "page");
+      if (!page && count !== undefined) a.append(note(String(count)));
+      nav.append(a);
+    }
+    if (!page) {
+      out.append(
+        box(
+          row(
+            heading("At a glance"),
+            note("7 days vs previous 7 · ? shortcuts"),
+          ),
+          metrics(p, true),
+        ),
+      );
+      const pg = p.sources?.postgres?.snapshot;
+      if (pg) out.append(fold("SQL results", table(pg.rows)));
+      for (const [name, s] of Object.entries(p.sources || {}))
+        out.append(
+          note(name + " · " + (s.synced ? date(s.synced) : "pending") + "  "),
+        );
+      return out;
+    }
+    if (page === "edit") {
+      out.append(
+        box(
+          form(
+            "edit",
+            id,
+            [
+              ["name", "Project name"],
+              ["domain", "Domain"],
+            ],
+            "Save changes",
+            p,
+          ),
+        ),
+      );
+      return out;
+    }
+    if (page === "data") {
+      out.append(sources(p));
+      return out;
+    }
+    const [kind, action, fields, title] =
+      {
+        tasks: ["task", "task", [["body", "Task"]], "Add task"],
+        checklist: [
+          "process",
+          "checklist",
+          [
+            ["category", "Group"],
+            ["body", "Item"],
+          ],
+          "Add item",
+        ],
+        crons: [
+          "cron",
+          "cron",
+          [
+            ["category", "Schedule & timezone"],
+            ["body", "Description"],
+          ],
+          "Add cron",
+        ],
+        activity: [
+          "log",
+          "log",
+          [
+            ["category", "Topic"],
+            ["body", "Update · Markdown"],
+          ],
+          "Log update",
+        ],
+      }[page] || [];
+    if (!kind) return out;
+    const entries = (p.entries || []).filter((e) => e.kind === kind);
+    const add = () => dialog(title, form(action, id, fields, title));
+    out.append(
+      row(
+        note(
+          kind === "cron"
+            ? "Inventory only · Studio does not schedule these jobs"
+            : kind === "log"
+              ? p.logs + " updates"
+              : entries.length + " items",
+        ),
+        shortcut("n", btn("+ " + title, add)),
+      ),
+    );
+    const list = box(),
+      groups = new Map();
+    for (const e of entries) {
+      const change = (status) =>
+        run({ action: "set", project: id, entry: e.id, status });
+      const remove = btn("Remove", () => {
+        if (confirm("Remove " + e.body + "?"))
+          run({ action: "remove", project: id, entry: e.id });
+      });
+      if (kind === "process") {
+        if (!groups.has(e.category)) groups.set(e.category, fold(e.category));
+        const select = el("select", "");
+        select.setAttribute("aria-label", e.body);
+        for (const [v, t] of [
+          ["open", "Not set"],
+          ["done", "In place"],
+          ["blocked", "Blocked"],
+          ["na", "N/A"],
+        ])
+          select.add(new Option(t, v));
+        select.value = e.status;
+        select.onchange = () => {
+          change(select.value);
+          select.value = e.status;
+        };
+        groups
+          .get(e.category)
+          .append(row(el("span", "", e.body), row(select, remove)));
+      } else if (kind === "task") {
+        const c = el("input", "");
+        c.type = "checkbox";
+        c.checked = e.status === "done";
+        c.onchange = () => {
+          change(c.checked ? "done" : "open");
+          c.checked = !c.checked;
+        };
+        list.append(el("label", "s-task", c, e.body));
+      } else if (kind === "cron") {
+        list.append(
+          row(
+            el("div", "", note(e.category), el("div", "", e.body)),
+            row(
+              btn("Edit", () =>
+                dialog(
+                  "Edit cron",
+                  form("cron", id, fields, "Save", e, { entry: e.id }),
+                ),
+              ),
+              remove,
+            ),
+          ),
+        );
+      } else
+        list.append(
+          el(
+            "article",
+            "",
+            note(
+              [e.actor, e.category, date(e.created)]
+                .filter(Boolean)
+                .join(" · "),
+            ),
+            markdown(e.body),
+          ),
+        );
+    }
+    for (const group of [...groups.values()].reverse()) {
+      group.open = true;
+      list.append(group);
+    }
+    if (!entries.length) list.append(note("Nothing here yet."));
+    out.append(list);
+    if (kind === "log") {
+      const more = (n) => {
+        offset += n;
+        run({ action: "show", project: id, offset });
+      };
+      if (offset) out.append(btn("Newer", () => more(-20)));
+      if (p.logs > offset + 20 || p.history?.length === 20)
+        out.append(btn("Older", () => more(20)));
+      out.append(heading("Change history"));
+      for (const h of p.history || []) {
+        const event = row(
+          el("span", "", h.actor + " · " + h.action),
+          note(date(h.created)),
+        );
+        event.title = [h.key_id, h.entry_id].filter(Boolean).join(" / ");
+        out.append(event);
+      }
+    }
+    return out;
+  }
+  addEventListener("hashchange", () => {
+    scrollTo(0, 0);
+    route();
+  });
   route();
 })();

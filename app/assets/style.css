@@ -357,8 +357,30 @@ img.account-avatar { object-fit: cover; }
 #studio .s-row select{width:auto;padding:.3rem;font-size:.84rem}
 #studio select:has(option[value=done]:checked){color:#168663}
 #studio select:has(option[value=blocked]:checked){color:var(--accent)}
-.s-ready{margin:1rem 0}
-.s-ready progress{width:100%;height:.65rem;accent-color:var(--accent)}
-.s-chart{height:88px;display:flex;align-items:flex-end;gap:3px}
-.s-chart div{flex:1;background:var(--accent);border-radius:3px 3px 0 0}
-.s-chart div:hover{background:var(--fg)}
+#studio kbd{font:500 11px var(--mono);color:var(--fg-muted);border:1px solid var(--border-strong);padding:2px 5px;border-radius:4px;margin-left:8px;vertical-align:middle}
+#studio dialog{margin:auto;width:min(92vw,500px);color:var(--fg)}
+#studio dialog::backdrop{background:#121c2c75;backdrop-filter:blur(4px)}
+#studio dialog .s-form{display:grid;grid-template-columns:100%}
+#studio .s-line{display:grid;grid-template-columns:minmax(150px,1fr) 5fr;gap:1.4rem;align-items:center;padding:1rem 0;border-bottom:1px solid var(--border)}
+#studio .s-line h2{font-size:1.13rem}
+.s-metrics,.s-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:1rem}
+.s-metric{flex:1 1 105px;max-width:180px;min-width:0;font-variant-numeric:tabular-nums}
+.s-metric svg{width:100%;height:34px;display:block;max-width:140px}
+.s-large .s-metric{flex-basis:195px;max-width:none;font-size:1.5rem}
+.s-large .s-metric svg{height:auto;max-width:none}
+.s-metric small{display:block;text-transform:capitalize}
+.s-metric span{font-size:.8rem;margin-left:.4rem}
+.gain{color:#168663}.loss{color:#cc5034}
+#studio .s-tabs{margin:1rem 0;gap:.45rem}
+#studio .s-tabs a{padding:.75rem;border-radius:.65rem;flex:auto;background:var(--bg-soft);border:1px solid var(--border);text-decoration:none}
+#studio .s-tabs a:hover,#studio .s-tabs [aria-current]{border-color:var(--accent)}
+.s-tabs small{display:block;margin-top:.3rem}
+.s-form label.s-wide{flex-basis:100%}
+#studio textarea{min-height:155px;font:14px/1.6 var(--mono)}
+.s-md{white-space:pre-wrap;line-height:1.6;margin-top:.6rem}
+.s-md div:empty{height:.75rem}
+.s-md code,.s-md pre{background:var(--bg-soft);padding:.2rem .4rem;white-space:pre-wrap}
+.s-scroll{overflow:auto;max-height:420px}
+.s-scroll table{width:100%;text-align:left;font-variant-numeric:tabular-nums}
+.s-scroll :is(td,th){padding:.55rem;border-bottom:1px solid var(--border)}
+@media(max-width:700px){#studio .s-line{grid-template-columns:100%;gap:.6rem}.s-metric{flex-basis:90px}}

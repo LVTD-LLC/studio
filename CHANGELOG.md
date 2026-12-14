@@ -1,3 +1,8 @@
+# 2026-12-14 — Portfolio insights
+- Signed-in landing redirect, keyboard-first project navigation and compact weekly comparisons. Retired Phase.
+- Added separate Tasks, Checklist, Crons, Activity, Data and Edit views, removable checklist items, Markdown updates, per-key agent profiles and attribution.
+- Added bounded PostgreSQL reports with encrypted credentials and project-scoped targets to the dashboard, API, MCP and daily refresh.
+
 # 2026-12-14 — Project creation
 - Only the name is required. Add domain and phase later in Edit project.
 

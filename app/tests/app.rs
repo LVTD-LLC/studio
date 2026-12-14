@@ -405,7 +405,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(19), "expected migrations 0001..0019");
+    assert_eq!(latest, Some(20), "expected migrations 0001..0020");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -1099,7 +1099,7 @@ async fn account_navigation_and_appearance_match_enabled_features(pool: PgPool) 
     let app = app(pool);
     let (_, _, dashboard) = send(&app, get("/dashboard", Some(&cookie))).await;
     let header = dashboard.split("<header").nth(1).unwrap().split("</header>").next().unwrap();
-    assert!(header.contains("href=\"/dashboard\" aria-current=\"page\""));
+    assert!(!header.contains("href=\"/dashboard\""));
     assert!(header.contains("Account menu") && header.contains("owner@example.com"));
     assert!(header.contains("href=\"/settings\"") && header.contains("action=\"/sign-out\""));
     assert_eq!(header.contains("href=\"/docs\""), cfg!(feature = "docs"));
@@ -1404,7 +1404,7 @@ async fn admin_role_cannot_be_set_by_signup_or_profile_forms(pool: PgPool) {
 async fn admin_link_is_only_in_the_account_dropdown_and_tracks_live_role(pool: PgPool) {
     let (user, cookie) = settings_user(&pool, "menu-admin@example.com").await;
     let app = app(pool.clone());
-    let paths = ["/", "/dashboard", "/settings", "/not-found"]
+    let paths = ["/dashboard", "/settings", "/not-found"]
         .into_iter()
         .chain(cfg!(feature = "blog").then_some("/blog"))
         .chain(cfg!(feature = "docs").then_some("/docs"))
@@ -1762,12 +1762,23 @@ async fn mcp_serves_the_account_tool_with_api_keys(pool: PgPool) {
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["get_account", "studio"]);
+    let (_, _, profiles) =
+        send(&app, json_post("/dashboard/studio", &serde_json::json!({"action":"agents"}), Some(&cookie))).await;
+    let key_id = &json_of(&profiles)["keys"][0]["entry"];
+    let profile = serde_json::json!({"action":"agent","entry":key_id,"name":"Scout","role":"Research","body":"Checks dates","image":"https://example.com/avatar.png"});
+    let (_, other) = settings_user(&pool, "other-agent@example.com").await;
+    assert_eq!(send(&app, json_post("/dashboard/studio", &profile, Some(&other))).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&app, json_post("/dashboard/studio", &profile, Some(&cookie))).await.0, StatusCode::OK);
     let created = call(
         &app,
         rpc("tools/call", serde_json::json!({"name":"studio","arguments":{"action":"create","name":"Demo"}})),
     )
     .await;
     assert_eq!(created["result"]["structuredContent"]["projects"][0]["total"], 33);
+    let history = &created["result"]["structuredContent"]["projects"][0]["history"][0];
+    assert_eq!(&history["key_id"], key_id);
+    assert!(history["actor"].as_str().unwrap().starts_with("Scout · "));
+    assert!(!created.to_string().contains(&key));
     let mut list = json_post("/api/v1/studio", &serde_json::json!({"action":"list"}), None);
     list.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
     let (status, _, data) = send(&app, list).await;
@@ -2565,8 +2576,9 @@ async fn markdown_is_public_while_browser_navigation_stays_personalized(pool: Pg
     let token = app_auth::sessions::create(&pool, user.id, time::Duration::days(1)).await.unwrap();
     let cookie = format!("session={token}");
     let router = app(pool);
-    let (_, _, html) = send(&router, get("/", Some(&cookie))).await;
-    assert!(html.contains("markdown-private@example.com"));
+    let (s, h, _) = send(&router, get("/", Some(&cookie))).await;
+    assert_eq!(s, StatusCode::SEE_OTHER);
+    assert_eq!(h[header::LOCATION], "/dashboard");
     let (_, _, anonymous) =
         send(&router, Request::get("/").header(header::ACCEPT, "text/markdown").body(Body::empty()).unwrap()).await;
     let (_, _, signed_in) = send(
@@ -2848,12 +2860,22 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     assert_eq!(s, StatusCode::OK, "{raw}");
     let p = &json_of(&raw)["projects"][0];
     assert_eq!(p["total"], 33);
-    assert!(p["domain"].is_null() && p["phase"].is_null());
+    assert!(p["domain"].is_null() && p.get("phase").is_none());
     let (status, _, second) = send(&app, post_cmd(&a, json!({"action":"create","name":"Two"}))).await;
     assert_eq!(status, StatusCode::OK);
     assert_ne!(p["id"], json_of(&second)["projects"][0]["id"]);
     let id = &p["id"];
     let entry = &p["entries"][0]["id"];
+    assert_eq!(
+        send(&app, post_cmd(&a, json!({"action":"cron","project":id,"category":"0 4 * * * UTC","body":"Sync"})))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send(&app, post_cmd(&b, json!({"action":"remove","project":id,"entry":entry}))).await.0,
+        StatusCode::NOT_FOUND
+    );
     for v in [
         json!({"action":"show","project":id}),
         json!({"action":"set","project":id,"entry":entry,"status":"done"}),
@@ -2870,6 +2892,21 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     }
     let (_, _, raw) = send(&app, post_cmd(&a, json!({"action":"show","project":id}))).await;
     let p = &json_of(&raw)["projects"][0];
+    assert_eq!(p["crons"], 1);
+    assert_eq!(p["logs"], 1);
+    let cron = &p["entries"].as_array().unwrap().iter().find(|e| e["kind"] == "cron").unwrap()["id"];
+    let (_, _, updated) = send(
+        &app,
+        post_cmd(&a, json!({"action":"cron","project":id,"entry":cron,"category":"daily UTC","body":"Stats"})),
+    )
+    .await;
+    assert_eq!(json_of(&updated)["projects"][0]["crons"], 1);
+    let (_, _, removed) = send(&app, post_cmd(&a, json!({"action":"remove","project":id,"entry":entry}))).await;
+    assert_eq!(json_of(&removed)["projects"][0]["total"], 32);
+    assert_eq!(
+        send(&app, post_cmd(&a, json!({"action":"remove","project":id,"entry":p["entries"][0]["id"]}))).await.0,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(p["pending"], 1);
     assert_eq!(p["ready"], 1);
     assert_eq!(p["entries"][0]["body"], "Finished");
