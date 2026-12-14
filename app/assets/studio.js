@@ -320,7 +320,7 @@
         return;
       }
       ranges.set(p.id, {preset, from: from.value, to: to.value});
-      caption.textContent = start + " – " + through + " · Complete days (UTC, Search Console Pacific) · Search data may lag" + (p.sources?.listmonk && preset !== "custom" ? " · Subscribers include today" : "");
+      caption.textContent = start + " – " + through + " · Complete days (UTC, Search Console Pacific) · Search data may lag" + ((p.sources?.listmonk || p.sources?.directory) && preset !== "custom" ? " · Snapshot counts include today" : "");
       charts.replaceChildren(metrics(p, { start, through, preset }));
     }
     picker.onchange = from.onchange = to.onchange = draw;
@@ -495,7 +495,7 @@
   // Stable IDs follow the source, not a translated label or JSON key order.
   function catalog(p) {
     const charts = [];
-    for (const provider of ["posthog-us", "posthog-eu", "openseo", "stripe", "listmonk", "postgres"]) {
+    for (const provider of ["posthog-us", "posthog-eu", "openseo", "stripe", "listmonk", "directory", "postgres"]) {
       const d = p.sources?.[provider]?.snapshot;
       if (!d) continue;
       const add = (id, label, days, currency) => charts.push({ id, label, days, currency });
@@ -514,6 +514,8 @@
             (_, i) => [iso(Date.parse(d.from) + dayMs * i), 0])));
       } else if (provider === "listmonk") {
         add(provider, "Subscribers", d.confirmed);
+      } else if (provider === "directory") {
+        add(provider, "Projects listed", d.listed);
       } else if (d.rows) {
         const keys = Object.keys(d.rows[0] || {}).sort();
         for (const key of keys) {
@@ -546,7 +548,7 @@
   function metrics(p, full = null, all = catalog(p)) {
     const grid = el("div", "s-metrics");
     for (const c of full ? all : selectedCharts(p, all)) {
-      if (c.id !== "listmonk") {
+      if (c.id !== "listmonk" && c.id !== "directory") {
         grid.append(plot(c.label, c.days, c.currency, full));
         continue;
       }
@@ -554,7 +556,8 @@
         start: full.preset === "ytd" ? full.start : iso(Date.parse(full.start) + dayMs),
         through: iso(Date.parse(full.through) + dayMs),
       } : full;
-      grid.append(plot(full ? "Confirmed subscribers · latest in range" : c.label, c.days, null, range, true));
+      const label = c.id === "listmonk" ? "Confirmed subscribers" : c.label;
+      grid.append(plot(full ? label + " · latest in range" : c.label, c.days, null, range, true));
     }
     if (full || !p.charts) {
       for (const [provider, s] of Object.entries(p.sources || {})) {
@@ -953,7 +956,7 @@
   function sources(p) {
     const names = {
       "posthog-us": "PostHog · US", "posthog-eu": "PostHog · EU",
-      listmonk: "Listmonk", github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
+      directory: "Directory", listmonk: "Listmonk", github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
     };
     const connected = Object.entries(p.sources || {});
     const out = el("div", "", heading("Integrations · " + connected.length));
@@ -1005,6 +1008,11 @@
           p,
           { provider: "github" },
         ),
+      ),
+      fold("Directory",
+        note("Count unique public /projects/ listings from an approved sitemap daily. No database credentials needed."),
+        form("connect", p.id, [["external_id", "Approved directory alias"]],
+          "Connect directory", p, { provider: "directory" }),
       ),
       fold("Listmonk",
         note("Daily confirmed subscriber count at 04:00 UTC. History starts on connection. Use a list-read API user, not an admin password."),

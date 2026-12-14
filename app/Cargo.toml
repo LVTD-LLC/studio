@@ -26,7 +26,7 @@ github = ["social-login", "reqwest/json"]
 # Internal: the provider-neutral sign-in module both of the above share.
 social-login = ["auth"]
 # The JSON API documents itself: OpenAPI at /api/v1/openapi.json, Swagger UI at /api/v1/docs.
-api = ["auth", "dep:jsonwebtoken", "time/parsing", "dep:utoipa", "dep:utoipa-axum"]
+api = ["auth", "dep:roxmltree", "dep:jsonwebtoken", "time/parsing", "dep:utoipa", "dep:utoipa-axum"]
 # The MCP server authenticates with the API feature's keys.
 mcp = ["api"]
 # File uploads to an S3-compatible bucket or the local disk (app_core::storage),
@@ -104,6 +104,7 @@ jsonwebtoken = { version = "12.0", default-features = false, features = ["aws_lc
 
 utoipa = { version = "6", default-features = false, features = ["macros", "uuid"], optional = true }
 utoipa-axum = { version = "0.3", optional = true }
+roxmltree = { version = "0.21.3", optional = true }
 
 [dev-dependencies]
 app-auth = { workspace = true, features = ["test-support"] }

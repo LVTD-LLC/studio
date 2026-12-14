@@ -53,3 +53,10 @@ test("PRs shipped counts complete UTC days, including quiet days, through last s
   assert.equal(nodes(detail,"strong")[0].children[0],"3");
   assert.equal(nodes(detail,"rect").length,2);
 });
+
+test("directory totals show the latest published count, not the sum", () => {
+  const p = {charts:["directory"],sources:{directory:{snapshot:{listed:{"2026-12-13":42,"2026-12-14":44}}}}};
+  assert.equal(nodes(ctx.ui.metrics(p),"strong")[0].children[0],"44");
+  const detail = ctx.ui.metrics(p,{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
+  assert.equal(nodes(detail,"strong")[0].children[0],"42");
+});

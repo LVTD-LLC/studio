@@ -1,3 +1,4 @@
+mod directory;
 pub(crate) mod github;
 mod listmonk;
 mod postgres;
@@ -22,7 +23,10 @@ fn unavailable() -> ApiError {
 }
 pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Result<(), ApiError> {
     let provider = field(c.provider.as_deref(), 20)?;
-    if !matches!(provider, "posthog-us" | "posthog-eu" | "openseo" | "stripe" | "postgres" | "github" | "listmonk") {
+    if !matches!(
+        provider,
+        "posthog-us" | "posthog-eu" | "openseo" | "stripe" | "postgres" | "github" | "listmonk" | "directory"
+    ) {
         return Err(invalid());
     }
     if c.action == "disconnect" {
@@ -58,8 +62,13 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
             }
             return github::sync(db, owner, p, repo, token, &key, None).await;
         }
-        let token = field(c.credential.as_deref(), 1024)?;
         let ext = c.external_id.as_deref().unwrap_or("").trim();
+        let token = if provider == "directory" {
+            directory::host(ext)?;
+            "public"
+        } else {
+            field(c.credential.as_deref(), 1024)?
+        };
         if provider == "listmonk" {
             listmonk::target(ext, token)?;
         }
@@ -109,7 +118,7 @@ async fn refresh(
     expected: Option<Uuid>,
 ) -> Result<(), ApiError> {
     let Some(row) = sqlx::query!(
-        r#"SELECT revision,external_id,statement,CASE WHEN provider='listmonk' THEN snapshot::text END AS history,pgp_sym_decrypt(credential,$4) as "token!"
+        r#"SELECT revision,external_id,statement,CASE WHEN provider IN ('listmonk','directory') THEN snapshot::text END AS history,pgp_sym_decrypt(credential,$4) as "token!"
         FROM projects p JOIN connections c ON c.project_id=p.id
         WHERE p.id=$1 AND owner_id=$2 AND provider=$3 AND ($5::uuid IS NULL OR revision=$5) AND (snapshot->>'mode') IS DISTINCT FROM 'push'"#,
         p,
@@ -126,7 +135,9 @@ async fn refresh(
     if provider == "github" {
         return github::sync(db, owner, p, &row.external_id, &row.token, key, Some(row.revision)).await;
     }
-    let data = if provider == "listmonk" {
+    let data = if provider == "directory" {
+        directory::report(&row.external_id, row.history.as_deref()).await?
+    } else if provider == "listmonk" {
         listmonk::report(&row.external_id, &row.token, row.history.as_deref()).await?
     } else if provider == "postgres" {
         postgres::report(db, owner, p, &row.external_id, &row.token, row.statement.as_deref().ok_or_else(invalid)?)
