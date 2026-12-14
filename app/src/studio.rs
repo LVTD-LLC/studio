@@ -31,7 +31,7 @@ pub struct Command {
     image: Option<String>,
     body: Option<String>,
     category: Option<String>,
-    /// Person, agent or service executing a cron. Omit on edit to preserve; empty clears.
+    /// Agent executing a cron. Omit on edit to preserve; empty clears.
     runner: Option<String>,
     /// none, owner or an agent UUID for task/assign
     assignee: Option<String>,
@@ -70,7 +70,7 @@ pub fn tool() -> Value {
     for (key, hint) in [
         ("project", "Use projects[].id from list, not the name or domain."),
         ("entry", "Use projects[0].entries[].id from show. Check kind before modifying."),
-        ("runner", "Cron executor, not the editor. Max 100 bytes. Empty clears."),
+        ("runner", "Agent running the cron, not the editor. Max 100 bytes. Empty clears."),
         ("assignee", "none, owner, or projects[0].assignees[].id from show."),
         ("category", "Group or topic; required schedule and timezone for cron. Max 60 bytes."),
         ("body", "Task/checklist/cron/profile: 300 bytes. Log: 4000 bytes. Template: TSV."),
@@ -89,7 +89,7 @@ pub fn tool() -> Value {
     props["status"] = json!({"type":"string","enum":["open","done","blocked","na"],
         "description":"Tasks: open/done only. Checklist (kind process): all four values."});
     props["charts"] = json!({"type":"array","items":{"type":"string"},"uniqueItems":true,"maxItems":100,
-    "description":"save_charts: ordered portfolio IDs: posthog-us, posthog-eu, openseo:Clicks, openseo:Impressions, stripe (empty payments), stripe:usd (currency), listmonk, postgres:column. [] hides all. reset_charts restores defaults."});
+    "description":"save_charts: ordered portfolio IDs: posthog-us, posthog-eu, openseo:Clicks, openseo:Impressions, stripe (empty payments), stripe:usd (currency), listmonk, github:pulls, postgres:column. [] hides all. reset_charts restores defaults."});
     props["provider"] =
         json!({"type":"string","enum":["github","postgres","stripe","listmonk","openseo","posthog-us","posthog-eu"]});
     let description = concat!(
@@ -99,7 +99,7 @@ pub fn tool() -> Value {
         "services lists account vendors. save_service creates or fully replaces (entry from services) with name, category, body (purpose), HTTPS image, billing, amount_cents, currency (3 letters, default USD), basis (unit or plan). Provide amount for monthly, annual, once, estimate (monthly average) or sponsored (monthly value excluded from spend). Optional for usage; omit for free or unknown. remove_service requires entry. ",
         "create/edit: name and optional domain. task: body, optional assignee. assign: entry and assignee. ",
         "set: entry and status. remove: entry (task/checklist/cron only). checklist/log: body and optional category. ",
-        "cron: category and body, optional runner, entry to update; inventory only. template reads defaults; save_template replaces ",
+        "cron: agent jobs only; category and body, optional agent runner, entry to update; inventory only. template reads defaults; save_template replaces ",
         "them with body (group TAB item per line; empty disables). agents reads your key profile; agent updates it ",
         "with name, role, body and HTTPS image. refresh/disconnect: provider. query: provider postgres and sql ",
         "(day plus numeric columns for graphs). connect: provider, credential, external_id (project ID, optional ",
@@ -195,6 +195,7 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
                             key.as_str(),
                             "posthog-us"
                                 | "posthog-eu"
+                                | "github:pulls"
                                 | "listmonk"
                                 | "stripe"
                                 | "openseo:Clicks"
@@ -391,6 +392,13 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
     let offset = i64::from(c.offset.unwrap_or_default());
     let rows=sqlx::query_scalar!(r#"
  SELECT jsonb_build_object('id',p.id,'name',name,'domain',domain,'charts',p.portfolio_charts,
+ 'pr_days',(SELECT jsonb_object_agg(day,n) FROM (
+   SELECT (g.shipped AT TIME ZONE 'UTC')::date AS day,count(*) AS n
+   FROM github_changes g JOIN connections c USING(project_id,provider)
+   WHERE g.project_id=p.id AND g.kind='pull'
+     AND g.shipped >= ((c.synced AT TIME ZONE 'UTC')::date - 366)::timestamp AT TIME ZONE 'UTC'
+     AND g.shipped < (c.synced AT TIME ZONE 'UTC')::date::timestamp AT TIME ZONE 'UTC'
+   GROUP BY 1) daily),
  'shipping',CASE WHEN $2::uuid IS NOT NULL THEN jsonb_build_object(
  'pulls',(SELECT jsonb_agg(x ORDER BY x.shipped DESC,x.ref) FROM
  (SELECT ref,title,author,shipped FROM github_changes WHERE project_id=p.id AND kind='pull' ORDER BY shipped DESC,ref LIMIT 20 OFFSET $3) x),

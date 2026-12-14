@@ -524,6 +524,17 @@
         }
       }
     }
+    // Match the server's UTC window. Never project zeros past a stale sync.
+    const synced = p.sources?.github?.synced;
+    if (synced) {
+      const anchor = Date.parse(synced);
+      const days = {};
+      for (let i = 366; i > 0; i--) {
+        const day = iso(anchor - i * dayMs);
+        days[day] = p.pr_days?.[day] ?? 0;
+      }
+      charts.push({ id: "github:pulls", label: "PRs shipped", days });
+    }
     return charts;
   }
   function selectedCharts(p, all) {
@@ -699,7 +710,6 @@
             "",
             heading(a),
             note(p.pending + " open · " + p.ready + "/" + p.total + " checks"),
-            link("Configure charts", p.id + "/charts"),
           ),
           metrics(p, null, all),
         ),
@@ -1345,7 +1355,7 @@
           "cron",
           [
             ["body", "What does this job do?"],
-            ["runner", "Run by · agent, person or service"],
+            ["runner", "Agent name"],
             ["category", "Schedule & timezone"],
           ],
           "Add cron",
@@ -1367,7 +1377,7 @@
       row(
         note(
           kind === "cron"
-            ? "Inventory only · Studio does not schedule these jobs"
+            ? "Agent crons only · Studio does not schedule these jobs"
             : kind === "log"
               ? p.logs + (p.logs === 1 ? " update" : " updates")
               : kind === "task"

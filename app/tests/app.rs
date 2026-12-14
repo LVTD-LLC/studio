@@ -2946,7 +2946,7 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
             &app,
             post_cmd(
                 &a,
-                json!({"action":"cron","project":id,"category":"0 4 * * * UTC","body":"Sync","runner":"GitHub Actions"})
+                json!({"action":"cron","project":id,"category":"0 4 * * * UTC","body":"Sync","runner":"Forge"})
             )
         )
         .await
@@ -2975,7 +2975,7 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     let p = &json_of(&raw)["projects"][0];
     assert_eq!(p["crons"], 1);
     assert_eq!(p["logs"], 1);
-    assert!(p["entries"].as_array().unwrap().iter().any(|e| e["runner"] == "GitHub Actions"));
+    assert!(p["entries"].as_array().unwrap().iter().any(|e| e["runner"] == "Forge"));
     let cron = &p["entries"].as_array().unwrap().iter().find(|e| e["kind"] == "cron").unwrap()["id"];
     let (_, _, updated) = send(
         &app,
@@ -2988,7 +2988,7 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
             .as_array()
             .unwrap()
             .iter()
-            .any(|e| e["runner"] == "GitHub Actions" && e["body"] == "Stats")
+            .any(|e| e["runner"] == "Forge" && e["body"] == "Stats")
     );
     let (_, _, removed) = send(&app, post_cmd(&a, json!({"action":"remove","project":id,"entry":entry}))).await;
     assert_eq!(json_of(&removed)["projects"][0]["total"], 32);
@@ -3017,10 +3017,11 @@ async fn shipping_publisher_is_write_only_and_bound_to_one_repo(pool: PgPool) {
     let key = format!("feed_{}", "a".repeat(64));
     sqlx::query!("INSERT INTO connections(project_id,provider,external_id,credential,snapshot,refresh_due)
  SELECT id,'github','owner/test',digest($2::text,'sha256'),jsonb_build_object('mode','push'),'infinity' FROM projects WHERE id=$1 AND owner_id=$3",project,&key,user.id).execute(&pool).await.unwrap();
+    let day = (time::OffsetDateTime::now_utc() - time::Duration::days(1)).date().to_string();
     let request = |repo: &str, key: &str, reference: &str| {
         let mut req = json_post(
             "/api/v1/shipping",
-            &json!({"repository":repo,"changes":[{"kind":"pull","ref":reference,"title":"First","author":"me","shipped":"2026-01-01T10:00:00Z"}]}),
+            &json!({"repository":repo,"changes":[{"kind":"pull","ref":reference,"title":"First","author":"me","shipped":format!("{day}T10:00:00Z")}]}),
             None,
         );
         req.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
@@ -3039,6 +3040,10 @@ async fn shipping_publisher_is_write_only_and_bound_to_one_repo(pool: PgPool) {
     let p = &json_of(&s)["projects"][0];
     assert_eq!(p["sources"]["github"]["snapshot"]["pulls"], 1);
     assert_eq!(p["shipping"]["pulls"][0]["ref"], "12");
+    assert_eq!(p["pr_days"][&day], 1);
+    assert_eq!(p["crons"], 0);
+    let (_, _, list) = send(&app, json_post("/dashboard/studio", &json!({"action":"list"}), Some(&cookie))).await;
+    assert_eq!(json_of(&list)["projects"][0]["pr_days"], p["pr_days"]);
     assert!(!s.contains(&key));
 }
 
@@ -3109,7 +3114,7 @@ async fn portfolio_chart_preferences(pool: PgPool) {
     let (_, _, raw) = send(&app, cmd(&a, json!({"action":"create","name":"One"}))).await;
     let id = &json_of(&raw)["projects"][0]["id"];
     let save = |charts: serde_json::Value| json!({"action":"save_charts","project":id,"charts":charts});
-    let order = json!(["listmonk", "openseo:Clicks", "postgres:signups"]);
+    let order = json!(["github:pulls", "listmonk", "openseo:Clicks", "postgres:signups"]);
     assert_eq!(send(&app, cmd(&b, save(order.clone()))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(send(&app, cmd(&a, save(json!(["listmonk", "listmonk"])))).await.0, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(send(&app, cmd(&a, save(order.clone()))).await.0, StatusCode::OK);
