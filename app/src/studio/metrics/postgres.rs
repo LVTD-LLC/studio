@@ -25,8 +25,66 @@ pub(super) async fn report(
         .password(password)
         .ssl_mode(if t.private_transport { PgSslMode::Disable } else { PgSslMode::VerifyFull })
         .disable_statement_logging();
-    let sql = field(Some(statement), 8000)?.trim_end_matches(';');
-    tokio::time::timeout(Duration::from_secs(9), execute(options, sql)).await.map_err(|_| unavailable())?
+    let reports = split_reports(statement)?;
+    tokio::time::timeout(Duration::from_secs(18), async {
+        let mut result = execute(options.clone(), reports[0].1).await?;
+        for (name, sql) in reports.into_iter().skip(1) {
+            result["reports"][name] = execute(options.clone(), sql).await?;
+        }
+        Ok(result)
+    })
+    .await
+    .map_err(|_| unavailable())?
+}
+
+// Explicit boundaries only: never split SQL literals or comments on semicolons.
+fn split_reports(statement: &str) -> Result<Vec<(&str, &str)>, ApiError> {
+    let mut parts = statement.split("\n-- report:");
+    let clean = |sql| field(Some(sql), 8000).map(|s| s.trim_end_matches(';'));
+    let mut result = vec![("", clean(parts.next().ok_or_else(invalid)?)?)];
+    for part in parts {
+        let (name, sql) = part.split_once('\n').ok_or_else(invalid)?;
+        let name = field(Some(name), 40)?;
+        if result.len() >= 8
+            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            || result.iter().any(|(n, _)| *n == name)
+        {
+            return Err(invalid());
+        }
+        result.push((name, clean(sql)?));
+    }
+    Ok(result)
+}
+
+#[test]
+fn separate_statements() {
+    assert_eq!(
+        split_reports(
+            "select ';';
+-- report: test
+select 2"
+        )
+        .unwrap(),
+        [("", "select ';'"), ("test", "select 2")]
+    );
+    assert!(
+        split_reports(
+            "select 1
+-- report: a
+select 2
+-- report: a
+select 3"
+        )
+        .is_err()
+    );
+    assert!(
+        split_reports(
+            "select 1
+-- report: x
+"
+        )
+        .is_err()
+    );
 }
 
 async fn execute(options: PgConnectOptions, statement: &str) -> Result<Value, ApiError> {
