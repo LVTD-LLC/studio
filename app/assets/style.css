@@ -473,3 +473,7 @@ body:has(#studio) .container{max-width:1440px}
 .s-service-form>:is(:nth-child(3),:nth-child(4),:nth-child(7),:nth-child(8),.s-row){grid-column:1/-1}
 .s-logo{border-radius:14px;background:white;color:#263247;border:1px solid var(--border)}
 .s-logo img{width:34px;height:34px;object-fit:contain;border-radius:0}
+.s-service-group{margin:1.75rem 0 2.5rem}
+.s-service-group>.s-row{border-bottom:1px solid var(--border);padding-bottom:.5rem;margin-bottom:1rem}
+.s-service-group h2 small{display:inline-block;margin-left:.7rem;vertical-align:middle;border-radius:1rem;background:var(--bg-soft);padding:.1rem .65rem;letter-spacing:normal}
+.s-service-group .s-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
