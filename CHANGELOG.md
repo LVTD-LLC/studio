@@ -1,3 +1,6 @@
+# 2026-12-14 — Chart navigation and subscriber trends
+- Link directly to Configure charts from every project row and sidebar (H). Show subscriber history as a line on Projects and bars on Overview.
+
 # 2026-12-14 — Portfolio charts
 - Show a bar from the first newsletter reading. Standardize chart order and let each project choose and reorder its portfolio charts independently.
 

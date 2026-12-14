@@ -81,6 +81,7 @@
           ["A", "Activity"],
           ["S", "Shipped"],
           ["D", "Data"],
+          ["H", "Configure charts"],
           ["E", "Edit project"],
         ],
       ],
@@ -166,7 +167,10 @@
       const data = await r.json();
       if (seq !== request) return;
       if (!r.ok) throw Error(data.error || "Could not save.");
-      if (["save_charts", "reset_charts"].includes(cmd.action)) return run({action:"list"});
+      if (["save_charts", "reset_charts"].includes(cmd.action)) {
+        go("");
+        return;
+      }
       if (cmd.action === "create" || cmd.action === "edit")
         history.pushState(null, "", "#" + data.projects[0].id);
       if (cmd.action !== "show") offset = 0;
@@ -326,12 +330,6 @@
 
   function plot(label, days, currency, windowRange, gauge = false) {
     const all = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
-    // A single balance has no line segment. Reuse the dated bars even on Projects.
-    const compact = gauge && !windowRange;
-    if (compact && all.length) {
-      const through = all.at(-1)[0];
-      windowRange = {start: iso(Date.parse(through) - 29 * dayMs), through};
-    }
     const entries = windowRange
       ? all.filter(([day]) => day >= windowRange.start && day <= windowRange.through)
       : all.slice(-30);
@@ -376,7 +374,7 @@
         el("span", !diff ? "" : up ? "gain" : "loss", delta),
       ),
     );
-    if (windowRange && !compact) {
+    if (windowRange) {
       const { start, through } = windowRange;
       const expected = 1 + (Date.parse(through) - Date.parse(start)) / dayMs;
       meter.append(note(entries.length === expected ? expected + (expected === 1 ? " day" : " days") :
@@ -401,7 +399,7 @@
       windowRange
         ? 2 + 120 * ((Date.parse(entries[i][0]) - Date.parse(windowRange.start)) / dayMs + .5) /
           (1 + (Date.parse(windowRange.through) - Date.parse(windowRange.start)) / dayMs)
-        : 2 + (120 * i) / Math.max(1, a.length - 1),
+        : a.length === 1 ? 62 : 2 + (120 * i) / (a.length - 1),
       27 - (24 * (n - min)) / range,
     ]);
     if (windowRange) {
@@ -420,10 +418,6 @@
         bar.append(title);
         svg.append(bar);
       });
-      if (compact) {
-        meter.append(svg);
-        return meter;
-      }
       const readout = note("");
       svg.onpointermove = (event) => {
         const bounds = svg.getBoundingClientRect();
@@ -449,6 +443,15 @@
       path.setAttribute("stroke-width", "2");
       path.setAttribute("stroke-linejoin", "round");
       svg.append(path);
+    }
+    // No invented history: one reading is a point until a second day arrives.
+    if (points.length === 1) {
+      const dot = document.createElementNS(svg.namespaceURI, "circle");
+      dot.setAttribute("cx", points[0][0]);
+      dot.setAttribute("cy", points[0][1]);
+      dot.setAttribute("r", 3);
+      dot.setAttribute("fill", "var(--accent)");
+      svg.append(dot);
     }
     points.forEach(([x], i) => {
       const hit = document.createElementNS(svg.namespaceURI, "rect");
@@ -587,12 +590,14 @@
       });
     }
     draw();
-    dialog(p.name + " · Charts", el("div", "",
+    if (!all.length && !p.charts)
+      return box(note("No charts available yet. Connect a source or wait for its first sync."), link("View data sources", p.id + "/data"));
+    return box(
       note("Choose and order charts for Projects only. Overview always shows all charts."),
       list,
       row(btn("Restore defaults", () => run({action:"reset_charts", project:p.id})),
         btn("Save charts", () => run({action:"save_charts", project:p.id,
-          charts:order.filter(c => enabled.has(c)).map(c => c.id)})))));
+          charts:order.filter(c => enabled.has(c)).map(c => c.id)}))));
   }
   function template(body, saved) {
     const list = el("div", "s-wide");
@@ -694,7 +699,7 @@
             "",
             heading(a),
             note(p.pending + " open · " + p.ready + "/" + p.total + " checks"),
-            ...(p.charts || all.length ? [btn("Charts", () => chartEditor(p))] : []),
+            link("Configure charts", p.id + "/charts"),
           ),
           metrics(p, null, all),
         ),
@@ -1254,6 +1259,7 @@
           ? p.sources.github.snapshot.pulls + " merged"
           : "Connect GitHub",
       ],
+      ["charts", "h", "Configure charts"],
       ["data", "d", "Data", Object.keys(p.sources || {}).length + " connected"],
     ];
     const nav = el("nav", "s-tabs");
@@ -1273,6 +1279,10 @@
       if ((page || "") === path) a.setAttribute("aria-current", "page");
       if (count) a.append(note(count));
       nav.append(a);
+    }
+    if (page === "charts") {
+      out.append(chartEditor(p));
+      return shell;
     }
     if (!page) {
       out.append(overview(p));
