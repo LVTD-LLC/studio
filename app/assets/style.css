@@ -419,3 +419,9 @@ img.account-avatar { object-fit: cover; }
  #studio .s-tabs a{padding:.45rem;background:var(--bg-soft);font-size:.85rem}
  #studio .s-tabs small{display:none}
 }
+
+body:has(#studio) .container{max-width:1440px}
+#studio{width:100%}
+.s-project{display:grid;grid-column:1/-1;margin-bottom:.6rem}
+#studio .s-project a:first-child{font-size:1.35rem;letter-spacing:-.04em;padding-bottom:0}
+#studio .s-project a:last-child{font-size:.85rem;color:var(--accent);padding-top:.2rem}
