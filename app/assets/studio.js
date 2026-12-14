@@ -90,7 +90,7 @@
     for(const [provider,s] of Object.entries(p.sources||{})){
       const d=s.snapshot;
       const card=box(note(provider.toUpperCase()+" · 30 DAYS"));
-      if(!d)card.append(heading("Not synced"));
+      if(!d)card.append(heading("Awaiting first sync"));
       else if(d.days){
         const chart=el("div","s-chart");
         const max=Math.max(1,...Object.values(d.days));
@@ -108,7 +108,7 @@
         }
         card.append(el("p","",d.payments+" payments · less refunds, before fees"));
       } else card.append(heading(d.clicks+" clicks"),el("p","",d.impressions.toLocaleString()+" impressions"));
-      if(s.synced)card.append(note("Updated "+date(s.synced)));
+      if(s.synced)card.append(note("Updated "+date(s.synced)+" · Daily at 04:00 UTC"));
       if(full)card.append(row(btn("Refresh",()=>run({action:"refresh",project:p.id,provider})),btn("Disconnect",()=>{if(confirm("Remove credential and metrics?"))run({action:"disconnect",project:p.id,provider});})));
       grid.append(card);
     }
@@ -128,7 +128,7 @@
   function detail(p){
     const back=el("a","","← Portfolio");back.href="#";
     const out=el("div","",back,el("h1","",p.name),row(note([p.domain,p.phase].filter(Boolean).join(" / ")),fold("Edit project",form("edit",p.id,fields,"Save",p))),metrics(p,true));
-    out.append(box(fold("Connect a data source",note("Use a read-only key. PostHog: project ID and personal key. OpenSEO: project ID and Basic authorization header. Stripe: restricted Charges read key; leave ID blank for a single account. Click Refresh after connecting."),
+    out.append(box(fold("Connect a data source",note("Use a read-only key. PostHog: project ID and personal key. OpenSEO: project ID and Basic authorization header. Stripe: restricted Charges read key; leave ID blank for a single account. Sync starts within a minute, then runs daily at 04:00 UTC."),
       form("connect",p.id,[["provider","Source",providers],["external_id","Project or account ID"],["credential","Credential"]],"Connect",p))));
     const entries=p.entries||[];
     const processes=box(heading("Processes"),readiness(p),fold("+ Add process",form("process",p.id,[["category","Group"],["body","Process"]],"Add")));

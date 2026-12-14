@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE connections SET revision=gen_random_uuid()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "00faa26fc7d1625f683f959205da18089c1fc38f0dac0222de043c64fecd678b"
+}

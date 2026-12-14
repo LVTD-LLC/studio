@@ -85,7 +85,73 @@ pub fn registry() -> Registry<SharedState> {
     let registry = Registry::new();
     #[cfg(feature = "auth")]
     let registry = registry.register::<SendWelcomeEmail>();
+    #[cfg(feature = "api")]
+    let registry = registry.register::<RefreshMetrics>();
     #[cfg(feature = "qdrant")]
     let registry = registry.register::<PurgeVectors>();
     registry
+}
+
+#[cfg(feature = "api")]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct RefreshMetrics {
+    project: Uuid,
+    provider: String,
+    revision: Uuid,
+}
+
+#[cfg(feature = "api")]
+impl Job for RefreshMetrics {
+    const KIND: &'static str = "refresh_metrics";
+    const MAX_ATTEMPTS: u32 = 5;
+    type State = SharedState;
+
+    async fn run(self, _: SharedState, cx: Context) -> Result<(), JobError> {
+        crate::studio::metrics::refresh_scheduled(&cx.pool, self.project, &self.provider, self.revision)
+            .await
+            .map_err(|_| JobError::Retry(anyhow::anyhow!("metrics refresh failed")))
+    }
+}
+
+/// Claim a bounded batch. Advancing the schedule and inserting the durable
+/// jobs commit together; overlapping workers skip one another's rows.
+#[cfg(feature = "api")]
+pub async fn schedule_due(pool: &app_core::Pool) -> anyhow::Result<usize> {
+    let mut tx = pool.begin().await?;
+    let rows = sqlx::query!(
+        "WITH due AS (
+        SELECT project_id,provider FROM connections WHERE refresh_due <= now()
+        ORDER BY refresh_due LIMIT 100 FOR UPDATE SKIP LOCKED
+    )
+    UPDATE connections c SET refresh_due =
+        (date_trunc('day',now() AT TIME ZONE 'UTC' - interval '4 hours')
+            + interval '28 hours') AT TIME ZONE 'UTC'
+    FROM due WHERE c.project_id=due.project_id AND c.provider=due.provider
+    RETURNING c.project_id,c.provider,c.revision"
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let n = rows.len();
+    for row in rows {
+        app_core::jobs::enqueue(
+            &mut *tx,
+            &RefreshMetrics { project: row.project_id, provider: row.provider, revision: row.revision },
+            app_core::jobs::Enqueue { dedupe_key: Some(row.revision.to_string()), ..Default::default() },
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(n)
+}
+
+#[cfg(feature = "api")]
+pub async fn schedule_metrics(pool: app_core::Pool) {
+    loop {
+        match schedule_due(&pool).await {
+            Ok(100) => continue,
+            Ok(_) => {}
+            Err(_) => tracing::error!("failed to schedule metrics refresh"),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+    }
 }

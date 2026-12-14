@@ -6,7 +6,7 @@ use crate::{
 use axum::{Json, extract::State, http::StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
-mod metrics;
+pub(crate) mod metrics;
 
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]

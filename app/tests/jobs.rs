@@ -156,3 +156,64 @@ async fn the_worker_role_serves_only_the_health_check() {
     let home = app.oneshot(Request::get("/").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(home.status(), StatusCode::NOT_FOUND);
 }
+
+#[cfg(feature = "api")]
+#[sqlx::test(migrations = "../migrations")]
+async fn daily_connections(pool: sqlx::PgPool) {
+    let (state, _) = app(pool.clone());
+    sqlx::query!(
+        "WITH owners AS (
+        INSERT INTO users(id,email,password_hash) VALUES
+        (gen_random_uuid(),'a@example.org','x'),(gen_random_uuid(),'b@example.org','x') RETURNING id
+    ), sites AS (INSERT INTO projects(owner_id,name) SELECT id,'Test' FROM owners RETURNING id)
+    INSERT INTO connections(project_id,provider,external_id,credential)
+    SELECT id,provider,'123',convert_to('private','UTF8') FROM sites
+    CROSS JOIN unnest(ARRAY['posthog-us','posthog-eu','openseo','stripe']) AS provider"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (a, b) = tokio::join!(app::jobs::schedule_due(&pool), app::jobs::schedule_due(&pool));
+    a.unwrap();
+    b.unwrap();
+    assert_eq!(count(&pool, "queued").await, 8);
+    // Disconnect or replace credentials before execution. No old job may contact a provider.
+    sqlx::query!("DELETE FROM connections WHERE provider='stripe'").execute(&pool).await.unwrap();
+    sqlx::query!("UPDATE connections SET revision=gen_random_uuid()").execute(&pool).await.unwrap();
+    let (shutdown, rx) = tokio::sync::watch::channel(false);
+    let config = jobs::Config {
+        role: Role::Both,
+        concurrency: 2,
+        poll: Duration::from_millis(50),
+        shutdown: Duration::from_secs(5),
+        lease: Duration::from_secs(60),
+    };
+    let worker = jobs::Worker::new(pool.clone(), state, app::jobs::registry(), config);
+    let handle = tokio::spawn(worker.run(rx));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while count(&pool, "done").await != 8 {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .unwrap();
+    shutdown.send(true).unwrap();
+    handle.await.unwrap();
+    app::jobs::schedule_due(&pool).await.unwrap();
+    assert_eq!(count(&pool, "queued").await, 0);
+
+    let scheduled = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM connections
+        WHERE (refresh_due AT TIME ZONE 'UTC')::time = time '04:00'
+        AND refresh_due > now() AND refresh_due <= now()+interval '24 hours'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(scheduled, 6);
+    // Simulate a missed daily boundary and restart: catch up only once.
+    sqlx::query!("UPDATE connections SET refresh_due=now()-interval '2 days'").execute(&pool).await.unwrap();
+    assert_eq!(app::jobs::schedule_due(&pool).await.unwrap(), 6);
+    assert_eq!(app::jobs::schedule_due(&pool).await.unwrap(), 0);
+    assert_eq!(count(&pool, "queued").await, 6);
+}

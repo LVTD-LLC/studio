@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM connections\n        WHERE (refresh_due AT TIME ZONE 'UTC')::time = time '04:00'\n        AND refresh_due > now() AND refresh_due <= now()+interval '24 hours'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2b5475bc6d04f2e950a4309e4677ada046a2b83058ecd3a18f59a8f96f70f7bf"
+}

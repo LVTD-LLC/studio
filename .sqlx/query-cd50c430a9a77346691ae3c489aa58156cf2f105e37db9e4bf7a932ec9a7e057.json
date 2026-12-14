@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT revision,external_id,pgp_sym_decrypt(credential,$4) as \"token!\" FROM projects p JOIN connections c ON c.project_id=p.id WHERE p.id=$1 AND owner_id=$2 AND provider=$3",
+  "query": "SELECT revision,external_id,pgp_sym_decrypt(credential,$4) as \"token!\"\n        FROM projects p JOIN connections c ON c.project_id=p.id\n        WHERE p.id=$1 AND owner_id=$2 AND provider=$3 AND ($5::uuid IS NULL OR revision=$5)",
   "describe": {
     "columns": [
       {
@@ -37,7 +37,8 @@
         "Uuid",
         "Uuid",
         "Text",
-        "Text"
+        "Text",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -46,5 +47,5 @@
       null
     ]
   },
-  "hash": "b6bcd61cd16fae3e7fc7a9ac06e18862f34dc8797967b534ca49106a02081976"
+  "hash": "cd50c430a9a77346691ae3c489aa58156cf2f105e37db9e4bf7a932ec9a7e057"
 }
