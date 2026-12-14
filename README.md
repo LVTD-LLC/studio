@@ -17,11 +17,13 @@ Use POST /api/v1/studio (Bearer key and JSON), or POST /mcp tool **studio** with
 - cron: project, schedule with timezone in category, description in body. Include entry UUID to update. Inventory only, not a scheduler. remove: project and entry UUID for a task, checklist item or cron.
 - set: project, entry UUID, status open/done; checklist items also accept blocked/na. N/A is excluded from readiness.
 - connect: project, provider, external_id and credential. Replaces that source and clears the old snapshot. Prefer the browser for secret entry. refresh and disconnect require project and provider. Workers check due connections every minute and queue a first sync, then daily at 04:00 UTC for all accounts. Missed runs catch up on startup. Each connection retries independently (five attempts) and keeps its last successful snapshot. Manual refresh remains available. Run at least one worker with the same STUDIO_MASTER_KEY as the web service.
-- posthog-us or posthog-eu: numeric project ID and a personal key with query access. Daily page views, previous 30 complete UTC days.
+- posthog-us or posthog-eu: numeric project ID and a personal key with query access. Daily page views, previous 366 complete UTC days.
 - openseo: project ID and full Basic authorization header for the LVTD instance; reads Google Search Console via get_search_console_performance. GSC dates are Pacific and recent days may lag.
-- stripe: restricted Charges read key for one account (omit external_id); organization keys require the account ID. Captured payments created in the previous 30 complete UTC days minus their refunds, in minor units per currency, before fees, not MRR. Above 5,000 charges fails rather than reporting partial results.
+- stripe: restricted Charges read key for one account (omit external_id); organization keys require the account ID. Captured payments created in the previous 366 complete UTC days minus their refunds, in minor units per currency, before fees, not MRR. Above 5,000 charges fails rather than reporting partial results.
 
 ## Shortcuts and agents
+
+Overview ranges use complete daily buckets: 24 hours means yesterday, not a rolling estimate. YTD begins January 1. Custom dates are inclusive. SQL charts cover only the dates returned by the saved report. The compact portfolio shows the last 30 observations.
 
 Signed-in home visits open the portfolio. Press **?** for shortcuts, **N** to create, **1–9** to jump to a project in display order, **P** to return and **G** for Agents. T/C/R/A/S/D/E jump to Tasks, Checklist, Crons, Activity, Shipped, Data and Edit inside a project. Use **/** to focus an editor and **Ctrl/Cmd+Enter** to submit. Sparkline totals cover the displayed range; arrows compare the last two complete seven-day blocks when available.
 
@@ -47,7 +49,7 @@ One saved SELECT per project; use a date column named `day` (unique ISO dates, i
 
 1. Prepare a dedicated reporting login with default_transaction_read_only on, no privileged memberships, no database/schema creation, and SELECT only on vetted reporting views. Prefer an isolated reporting database. Treat all account key holders as trusted SQL users of this role. SQL has access to PostgreSQL built-ins and catalogs; read-only transactions are not a sandbox for unsafe functions. Apply resource limits and a connection limit on the reporting server.
 2. An operator must register a project-scoped endpoint in Studio's reporting_targets (project_id, alias, host, port, db_name, login). Only grant destinations you control. No URL or network options are accepted from users. Verify-full TLS by default; private_transport=true only for operator-managed encrypted tunnels to private targets. Never reassign an alias before disconnecting its stored credential.
-3. In Data, connect using alias, password and SELECT. API/MCP: action connect, provider postgres, project UUID, external_id alias, credential password, sql statement. Use a secret-aware client, not chat, to send credentials. The password is encrypted like the other providers. To replace the report use action query, provider postgres, project UUID and sql. Refresh and disconnect work as above. One prepared read-only SELECT, rollback and close, 5s statement and 9s overall limits, at most 100 rows / 64 KiB, four reports in flight per server process.
+3. In Data, connect using alias, password and SELECT. API/MCP: action connect, provider postgres, project UUID, external_id alias, credential password, sql statement. Use a secret-aware client, not chat, to send credentials. The password is encrypted like the other providers. To replace the report use action query, provider postgres, project UUID and sql. Refresh and disconnect work as above. One prepared read-only SELECT, rollback and close, 5s statement and 9s overall limits, at most 366 rows / 64 KiB, four reports in flight per server process.
 
 Example query action (JSON):
 

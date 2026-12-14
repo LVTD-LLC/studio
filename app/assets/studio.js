@@ -264,8 +264,69 @@
     return f;
   }
   const total = (a) => a.reduce((s, n) => s + n, 0);
-  function trend(label, days, currency) {
-    const entries = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
+  const dayMs = 86400000;
+  const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const ranges = new Map();
+  function overview(p) {
+    const today = Date.parse(iso(Date.now()));
+    const end = iso(today - dayMs);
+    const saved = ranges.get(p.id) || { preset: "30" };
+    const picker = el("select", "");
+    picker.setAttribute("aria-label", "Chart range");
+    for (const [value, label] of [
+      ["1", "24 hours"], ["7", "7 days"], ["30", "30 days"],
+      ["year", "1 year"], ["ytd", "YTD"], ["custom", "Custom"],
+    ]) picker.add(new Option(label, value));
+    picker.value = saved.preset;
+    const input = (label, value) => {
+      const field = el("input", "");
+      field.type = "date";
+      field.max = end;
+      field.value = value;
+      field.setAttribute("aria-label", label);
+      return field;
+    };
+    const from = input("From", saved.from || iso(today - 30 * dayMs));
+    const to = input("Through", saved.to || end);
+    const controls = row(from, to);
+    const charts = el("div", "");
+    const caption = note("");
+    caption.setAttribute("aria-live", "polite");
+    function draw() {
+      const preset = picker.value;
+      controls.hidden = preset !== "custom";
+      let start = iso(today - dayMs * (Number(preset) || 1));
+      let through = end;
+      if (preset === "year") {
+        const d = new Date(today);
+        d.setUTCFullYear(d.getUTCFullYear() - 1);
+        start = iso(d);
+      } else if (preset === "ytd") start = iso(today).slice(0, 4) + "-01-01";
+      else if (preset === "custom") {
+        start = from.value;
+        through = to.value;
+      }
+      if (!start || !through || start > through || through > end) {
+        caption.textContent = preset === "ytd" ? "No complete days yet this year." : "Choose complete dates in order, through " + end + ".";
+        charts.replaceChildren();
+        return;
+      }
+      ranges.set(p.id, {preset, from: from.value, to: to.value});
+      caption.textContent = start + " – " + through + " · Complete days (UTC, Search Console Pacific) · Search data may lag";
+      charts.replaceChildren(metrics(p, { start, through }));
+    }
+    picker.onchange = from.onchange = to.onchange = draw;
+    draw();
+    return box(row(heading("At a glance"), picker), controls, caption, charts);
+  }
+
+  function plot(label, days, currency, windowRange) {
+    const all = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
+    const entries = windowRange
+      ? all.filter(([day]) => day >= windowRange.start && day <= windowRange.through)
+      : all.slice(-30);
+    if (!entries.length)
+      return el("div", "s-metric", note(label), note("No data in this range"));
     const a = entries.map(([, n]) => n);
     const fmt = currency
       ? new Intl.NumberFormat(undefined, { style: "currency", currency })
@@ -279,7 +340,7 @@
       diff = current - prior;
     const up = diff > 0;
     const comparable =
-      a.length >= 14 &&
+      !windowRange && a.length >= 14 &&
       entries
         .slice(-14)
         .every(
@@ -305,6 +366,12 @@
         el("span", !diff ? "" : up ? "gain" : "loss", delta),
       ),
     );
+    if (windowRange) {
+      const { start, through } = windowRange;
+      const expected = 1 + (Date.parse(through) - Date.parse(start)) / dayMs;
+      meter.append(note(entries.length === expected ? expected + (expected === 1 ? " day" : " days") :
+        "Partial · " + entries.length + " of " + expected + " days available"));
+    }
     meter.title =
       entries[0]?.[0] +
       " – " +
@@ -314,12 +381,46 @@
         : "");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 124 30");
+    if (windowRange) {
+      svg.setAttribute("preserveAspectRatio", "none");
+      svg.setAttribute("aria-label", label + " · " + format(total(a)));
+    }
     const min = Math.min(...a, 0),
       range = Math.max(...a, 0) - min || 1;
     const points = a.map((n, i) => [
-      2 + (120 * i) / Math.max(1, a.length - 1),
+      windowRange
+        ? 2 + 120 * ((Date.parse(entries[i][0]) - Date.parse(windowRange.start)) / dayMs + .5) /
+          (1 + (Date.parse(windowRange.through) - Date.parse(windowRange.start)) / dayMs)
+        : 2 + (120 * i) / Math.max(1, a.length - 1),
       27 - (24 * (n - min)) / range,
     ]);
+    if (windowRange) {
+      const count = 1 + (Date.parse(windowRange.through) - Date.parse(windowRange.start)) / dayMs;
+      const baseline = 27 - (24 * -min) / range;
+      points.forEach(([x, y], i) => {
+        const bar = document.createElementNS(svg.namespaceURI, "rect");
+        const width = Math.min(12, 96 / count);
+        bar.setAttribute("x", x - width / 2);
+        bar.setAttribute("width", width);
+        bar.setAttribute("y", Math.min(y, baseline));
+        bar.setAttribute("height", Math.max(.25, Math.abs(y - baseline)));
+        bar.setAttribute("fill", "var(--accent)");
+        const title = document.createElementNS(svg.namespaceURI, "title");
+        title.textContent = entries[i][0] + " · " + format(a[i]);
+        bar.append(title);
+        svg.append(bar);
+      });
+      const readout = note("");
+      svg.onpointermove = (event) => {
+        const bounds = svg.getBoundingClientRect();
+        const index = Math.floor(((event.clientX - bounds.left) * 124 / bounds.width - 2) * count / 120);
+        const day = iso(Date.parse(windowRange.start) + Math.max(0, Math.min(count - 1, index)) * dayMs);
+        readout.textContent = day + " · " + (Object.hasOwn(days, day) ? format(days[day]) : "No data");
+      };
+      svg.onpointerleave = () => { readout.textContent = ""; };
+      meter.append(svg, row(note(windowRange.start), readout, note(windowRange.through)));
+      return meter;
+    }
     for (const [line, color] of [
       [points, "var(--border-strong)"],
       [
@@ -374,7 +475,8 @@
       );
     return el("div", "s-scroll", t);
   }
-  function metrics(p, full = false) {
+  function metrics(p, full = null) {
+    const trend = (label, days, currency) => plot(label, days, currency, full);
     const grid = el("div", "s-metrics");
     for (const [provider, s] of Object.entries(p.sources || {})) {
       if (provider === "github") continue;
@@ -412,7 +514,7 @@
       } else if (d.minor_units) {
         if (!Object.keys(d.minor_units).length) {
           const days = Object.fromEntries(
-            Array.from({ length: 30 }, (_, i) => [
+            Array.from({ length: d.day_count || 30 }, (_, i) => [
               new Date(Date.parse(d.from) + 86400000 * i)
                 .toISOString()
                 .slice(0, 10),
@@ -516,7 +618,7 @@
         add,
       ),
       note(
-        "30 days for connected services · SQL totals cover returned days · arrows compare last 7 vs previous 7",
+        "Up to 30 reported days per series · arrows compare last 7 vs previous 7",
       ),
     );
     if (!items.length) out.append(heading("Create your first project."));
@@ -666,7 +768,7 @@
       ),
       fold("PostgreSQL",
         note(
-          "Use an approved target and a dedicated read-only password. Return up to 100 rows. For charts, return one day per row as day plus numeric columns. SQL and results are visible to your agents.",
+          "Use an approved target and a dedicated read-only password. Return up to 366 rows. For charts, return one day per row as day plus numeric columns. SQL and results are visible to your agents.",
         ),
         form(
           "connect",
@@ -820,12 +922,7 @@
       nav.append(a);
     }
     if (!page) {
-      out.append(
-        box(
-          row(heading("At a glance"), note("Last 7 days vs prior 7")),
-          metrics(p, true),
-        ),
-      );
+      out.append(overview(p));
       const pg = p.sources?.postgres?.snapshot;
       if (pg) out.append(fold("SQL results", table(pg.rows)));
       return shell;

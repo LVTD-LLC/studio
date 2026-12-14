@@ -133,11 +133,13 @@ async fn fetch(r: reqwest::RequestBuilder) -> Result<Value, ApiError> {
     let data = raw.lines().find_map(|l| l.strip_prefix("data:")).unwrap_or(&raw);
     serde_json::from_str(data).map_err(|_| unavailable())
 }
+const HISTORY: i64 = 366;
 async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
     let today = OffsetDateTime::now_utc().date();
-    let start = today - time::Duration::days(30);
-    let empty_days =
-        || -> BTreeMap<String, i64> { (0..30).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect() };
+    let start = today - time::Duration::days(HISTORY);
+    let empty_days = || -> BTreeMap<String, i64> {
+        (0..HISTORY).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect()
+    };
     if provider == "openseo" {
         let mut counts = empty_days();
         let mut exposure = empty_days();
@@ -194,7 +196,9 @@ async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
                 }
             }
             if page["has_more"] == false {
-                return Ok(json!({"series":series,"payments":payments,"minor_units":totals,"from":start.to_string()}));
+                return Ok(
+                    json!({"series":series,"payments":payments,"day_count":HISTORY,"minor_units":totals,"from":start.to_string()}),
+                );
             }
             cursor = Some(rows.last().and_then(|r| r["id"].as_str()).ok_or_else(unavailable)?.to_owned());
         }
@@ -218,9 +222,9 @@ async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
     traffic(start, &v)
 }
 fn traffic(start: time::Date, v: &Value) -> Result<Value, ApiError> {
-    let mut days: BTreeMap<_, u64> = (0..30).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect();
+    let mut days: BTreeMap<_, u64> = (0..HISTORY).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect();
     for r in v["results"].as_array().ok_or_else(unavailable)? {
-        let index = r[0].as_i64().filter(|n| (0..30).contains(n)).ok_or_else(unavailable)?;
+        let index = r[0].as_i64().filter(|n| (0..HISTORY).contains(n)).ok_or_else(unavailable)?;
         days.insert((start + time::Duration::days(index)).to_string(), r[1].as_u64().ok_or_else(unavailable)?);
     }
     Ok(json!({"views":days.values().sum::<u64>(),"days":days}))
@@ -233,6 +237,7 @@ fn sparse_traffic_fills_missing_days_and_rejects_bad_buckets() {
     assert_eq!(series["views"], 9);
     assert_eq!(series["days"]["2026-02-01"], 0);
     assert_eq!(series["days"]["2026-02-28"], 7);
-    assert_eq!(series["days"].as_object().unwrap().len(), 30);
-    assert!(traffic(start, &json!({"results":[[30,7]]})).is_err());
+    assert_eq!(traffic(start, &json!({"results":[[365,42]]})).unwrap()["days"]["2027-01-30"], 42);
+    assert_eq!(series["days"].as_object().unwrap().len(), HISTORY as usize);
+    assert!(traffic(start, &json!({"results":[[HISTORY,7]]})).is_err());
 }

@@ -4,6 +4,9 @@
 # 2026-12-14 — Account navigation
 - Moved Checklist template from the portfolio toolbar into the signed-in account menu.
 
+# 2026-12-14 — Chart ranges
+- Compare full-width daily charts over preset or custom dates, distinguish gaps from zeroes and support up to 366 daily report rows.
+
 # 2026-12-14 — Private GitHub publishers
 - Accept scoped, write-only shipping summaries from GitHub Actions without storing a GitHub access token. Keep pull-based sync for regular connections.
 

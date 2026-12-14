@@ -59,7 +59,7 @@ async fn read(mut tx: sqlx::Transaction<'_, sqlx::Postgres>, statement: &str) ->
     // Deliberately dynamic SQL only on the external reporting connection. Extended
     // protocol rejects multiple statements. Never commit or reuse this session.
     let query = format!(
-        "SELECT CASE WHEN octet_length(result)<=65536 THEN result END FROM (SELECT coalesce(json_agg(r)::text,'[]') AS result FROM (SELECT * FROM (\n{statement}\n) AS report LIMIT 101) r) payload"
+        "SELECT CASE WHEN octet_length(result)<=65536 THEN result END FROM (SELECT coalesce(json_agg(r)::text,'[]') AS result FROM (SELECT * FROM (\n{statement}\n) AS report LIMIT 367) r) payload"
     );
     let data = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(query))
         .persistent(false)
@@ -69,13 +69,13 @@ async fn read(mut tx: sqlx::Transaction<'_, sqlx::Postgres>, statement: &str) ->
         .ok_or_else(too_large)?;
     tx.rollback().await.map_err(|_| unavailable())?;
     let rows: Vec<Value> = serde_json::from_str(&data).map_err(|_| unavailable())?;
-    if rows.len() > 100 || data.len() > 65536 {
+    if rows.len() > 366 || data.len() > 65536 {
         return Err(too_large());
     }
     Ok(json!({"rows":rows}))
 }
 fn too_large() -> ApiError {
-    Status(StatusCode::UNPROCESSABLE_ENTITY, "Limit the report to 100 rows and 64 KiB.".into())
+    Status(StatusCode::UNPROCESSABLE_ENTITY, "Limit the report to 366 rows and 64 KiB.".into())
 }
 
 #[sqlx::test(migrations = "../migrations")]
@@ -90,7 +90,7 @@ async fn report_is_one_bounded_read(pool: sqlx::PgPool) {
     for bad in [
         "SELECT 1; SELECT 2",
         "DELETE FROM users",
-        "SELECT generate_series(1,101)",
+        "SELECT generate_series(1,367)",
         "SELECT repeat('x',65537)",
         "SELECT nextval('studio_history_id_seq')",
     ] {
