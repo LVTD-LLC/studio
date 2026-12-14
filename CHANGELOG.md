@@ -1,3 +1,6 @@
+# 2026-12-14 — PR velocity
+- Chart daily merged PRs on Overview and Projects. Keep chart settings in the project sidebar (H) and clarify that Crons is for agent jobs.
+
 # 2026-12-14 — Chart navigation and subscriber trends
 - Link directly to Configure charts from every project row and sidebar (H). Show subscriber history as a line on Projects and bars on Overview.
 

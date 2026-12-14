@@ -26,9 +26,9 @@ const ctx = {
 };
 vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics}; })();"), ctx);
 
-test("Projects always links to chart settings, even before sync", () => {
+test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
-  assert.ok(nodes(view,"a").some(a => a.href === "#demo/charts"));
+  assert.ok(!nodes(view,"a").some(a => a.href === "#demo/charts"));
 });
 
 test("subscriber history: single marker, compact line, detailed bars, latest balance", () => {
@@ -42,4 +42,14 @@ test("subscriber history: single marker, compact line, detailed bars, latest bal
   const detail = ctx.ui.metrics(p,{preset:"custom",start:"2026-12-13",through:"2026-12-14"});
   assert.equal(nodes(detail,"rect").length,2);
   assert.equal(nodes(detail,"polyline").length,0);
+});
+
+test("PRs shipped counts complete UTC days, including quiet days, through last sync", () => {
+  const p = {sources:{github:{synced:"2026-12-14T04:00:00Z"}},
+    pr_days:{"2026-12-11":2,"2026-12-13":3,"2026-12-14":1}, charts:["github:pulls"]};
+  const compact = ctx.ui.metrics(p);
+  assert.equal(nodes(compact,"strong")[0].children[0],"5");
+  const detail = ctx.ui.metrics({...p,charts:[]},{preset:"custom",start:"2026-12-12",through:"2026-12-14"});
+  assert.equal(nodes(detail,"strong")[0].children[0],"3");
+  assert.equal(nodes(detail,"rect").length,2);
 });
