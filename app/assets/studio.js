@@ -248,7 +248,7 @@
               ? 4000
               : 300
             : name === "credential"
-              ? 1024
+              ? (extra.provider === "google-ads" ? 8192 : 1024)
               : name === "image"
                 ? 2048
                 : name === "category"
@@ -329,7 +329,7 @@
         return;
       }
       ranges.set(p.id, {preset, from: from.value, to: to.value});
-      caption.textContent = start + " – " + through + " · Complete days (UTC, Search Console Pacific) · Search data may lag" + ((p.sources?.listmonk || p.sources?.directory) && preset !== "custom" ? " · Snapshot counts include today" : "");
+      caption.textContent = start + " – " + through + " · Complete days (UTC, Search Console Pacific, Ads account-local) · Search data may lag" + ((p.sources?.listmonk || p.sources?.directory) && preset !== "custom" ? " · Snapshot counts include today" : "");
       charts.replaceChildren(metrics(p, { start, through, preset }));
     }
     picker.onchange = from.onchange = to.onchange = draw;
@@ -504,7 +504,7 @@
   // Stable IDs follow the source, not a translated label or JSON key order.
   function catalog(p) {
     const charts = [];
-    for (const provider of ["posthog-us", "posthog-eu", "openseo", "stripe", "listmonk", "directory", "sentry", "mailgun", "postgres"]) {
+    for (const provider of ["posthog-us", "posthog-eu", "openseo", "stripe", "listmonk", "directory", "sentry", "mailgun", "google-ads", "postgres"]) {
       const d = p.sources?.[provider]?.snapshot;
       if (!d) continue;
       const add = (id, label, days, currency) => charts.push({ id, label, days, currency });
@@ -512,6 +512,11 @@
         add(provider, "Error events", d.events);
       } else if (provider === "mailgun") {
         add(provider, "Emails accepted · outgoing", d.outgoing);
+      } else if (provider === "google-ads") {
+        const digits = new Intl.NumberFormat(undefined, {style: "currency", currency: d.currency})
+          .resolvedOptions().maximumFractionDigits;
+        add(provider, "Google Ads spend", Object.fromEntries(Object.entries(d.micros)
+          .map(([day, cost]) => [day, cost / (10 ** (6 - digits))])), d.currency);
       } else if (d.days) {
         const both = p.sources["posthog-us"] && p.sources["posthog-eu"];
         add(provider, both ? "Pageviews · " + provider.slice(-2).toUpperCase() : "Pageviews", d.days);
@@ -564,7 +569,11 @@
     const grid = el("div", "s-metrics");
     for (const c of full ? all : selectedCharts(p, all)) {
       if (c.id !== "listmonk" && c.id !== "directory") {
-        const chart = plot(c.label, c.days, c.currency, full, false, ["sentry", "mailgun"].includes(c.id));
+        const chart = plot(c.label, c.days, c.currency, full, false, ["sentry", "mailgun", "google-ads"].includes(c.id));
+        if (c.id === "google-ads" && !full) {
+          const ads = p.sources["google-ads"].snapshot;
+          chart.append(note(ads.clicks + " clicks · " + ads.impressions + " impressions"));
+        }
         if (c.id === "sentry") {
           const last = Object.entries(p.sources.sentry.snapshot.issues || {}).sort().at(-1);
           if (last && (!full || (last[0] >= full.start && last[0] <= full.through)))
@@ -977,7 +986,7 @@
   function sources(p) {
     const names = {
       "posthog-us": "PostHog · US", "posthog-eu": "PostHog · EU",
-      mailgun: "Mailgun", sentry: "Sentry", directory: "Directory", listmonk: "Listmonk", github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
+      "google-ads": "Google Ads", mailgun: "Mailgun", sentry: "Sentry", directory: "Directory", listmonk: "Listmonk", github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
     };
     const connected = Object.entries(p.sources || {});
     const out = el("div", "", heading("Integrations · " + connected.length));
@@ -1006,6 +1015,10 @@
         const [date, count] = Object.entries(s.snapshot.events).sort().at(-1);
         card.append(note(s.id + " · " + date + " · " + count + " events across " + s.snapshot.issues[date] + " issues"));
       }
+      if (provider === "google-ads" && s.snapshot)
+        card.append(note(s.id + " · " + s.snapshot.timezone + " · " + s.snapshot.clicks +
+          " clicks · " + s.snapshot.impressions + " impressions · 30 days through " +
+          Object.keys(s.snapshot.micros).sort().at(-1)));
       if (provider === "mailgun" && s.snapshot)
         card.append(note(s.id + " · Outgoing messages accepted for sending, not confirmed deliveries."));
       if (provider === "postgres")
@@ -1043,6 +1056,11 @@
         form("connect", p.id, [["external_id", "Approved directory alias"]],
           "Connect directory", p, { provider: "directory" }),
       ),
+      fold("Google Ads",
+        note("Spend, clicks and impressions for selected campaigns only. 30 account-local days ending two days ago. Use a read-only service account."),
+        form("connect", p.id, [["external_id", "Customer ID:campaign ID,campaign ID (digits without hyphens)"],
+          ["credential", "JSON: email, rsa_hex (PKCS#1 DER), developer_token, manager ID as manager"]],
+          "Connect Google Ads", p, {provider: "google-ads"})),
       fold("Sentry",
         note("Daily error events and distinct issues. Last 30 complete UTC days."),
         form("connect", p.id, [["external_id", "Organization slug:project ID (e.g. team:123)"],

@@ -1,3 +1,6 @@
+# 2026-12-14 — Google Ads
+- Scope spend, clicks and impressions to an explicit campaign list per project.
+
 # 2026-12-14 — Project health
 - Chart Sentry errors and outgoing Mailgun volume per project. Save up to eight PostgreSQL reports on one connection with separately selectable charts.
 
