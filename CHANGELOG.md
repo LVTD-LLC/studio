@@ -1,3 +1,6 @@
+# 2026-12-14 — Portfolio charts
+- Show a bar from the first newsletter reading. Standardize chart order and let each project choose and reorder its portfolio charts independently.
+
 # 2026-12-14 — Listmonk
 - Track daily confirmed newsletter subscribers on Overview and pending confirmations in Data. Connect via the dashboard, API or MCP.
 

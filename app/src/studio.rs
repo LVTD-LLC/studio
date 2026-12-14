@@ -11,8 +11,10 @@ pub(crate) mod metrics;
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
-    /// services, save_service, remove_service, github_repos, connect_app, template, save_template, assign, agents, agent, list, show, create, edit, task, checklist, cron, remove, log, query, set, connect, disconnect or refresh
+    /// save_charts, reset_charts, services, save_service, remove_service, github_repos, connect_app, template, save_template, assign, agents, agent, list, show, create, edit, task, checklist, cron, remove, log, query, set, connect, disconnect or refresh
     action: String,
+    /// Ordered portfolio chart IDs. Empty hides all. reset_charts restores automatic selection.
+    charts: Option<Vec<String>>,
     /// unknown, free, monthly, annual, usage, once, estimate (monthly) or sponsored (monthly, excluded)
     billing: Option<String>,
     /// Total per billing period or usage unit, in hundredths of currency
@@ -43,7 +45,7 @@ pub struct Command {
 
 #[cfg(feature = "mcp")]
 pub fn tool() -> Value {
-    let mut props = json!({"action":{"type":"string","enum":["services","save_service","remove_service","github_repos","connect_app","template","save_template","assign","agent","agents","list","show","create","edit","task","process","checklist","log","cron","remove","query","set","connect","disconnect","refresh"]},"offset":{"type":"integer","minimum":0}});
+    let mut props = json!({"action":{"type":"string","enum":["save_charts","reset_charts","services","save_service","remove_service","github_repos","connect_app","template","save_template","assign","agent","agents","list","show","create","edit","task","process","checklist","log","cron","remove","query","set","connect","disconnect","refresh"]},"offset":{"type":"integer","minimum":0}});
     for key in [
         "currency",
         "basis",
@@ -86,6 +88,8 @@ pub fn tool() -> Value {
     props["entry"]["format"] = json!("uuid");
     props["status"] = json!({"type":"string","enum":["open","done","blocked","na"],
         "description":"Tasks: open/done only. Checklist (kind process): all four values."});
+    props["charts"] = json!({"type":"array","items":{"type":"string"},"uniqueItems":true,"maxItems":100,
+    "description":"save_charts: ordered portfolio IDs: posthog-us, posthog-eu, openseo:Clicks, openseo:Impressions, stripe (empty payments), stripe:usd (currency), listmonk, postgres:column. [] hides all. reset_charts restores defaults."});
     props["provider"] =
         json!({"type":"string","enum":["github","postgres","stripe","listmonk","openseo","posthog-us","posthog-eu"]});
     let description = concat!(
@@ -182,6 +186,50 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
         let mut tx = db.begin().await?;
         let mut entry = None;
         match c.action.as_str() {
+            "save_charts" | "reset_charts" => {
+                let charts = if c.action == "save_charts" {
+                    let ids = c.charts.as_deref().ok_or_else(invalid)?;
+                    let mut unique = std::collections::HashSet::new();
+                    for key in ids {
+                        let valid = matches!(
+                            key.as_str(),
+                            "posthog-us"
+                                | "posthog-eu"
+                                | "listmonk"
+                                | "stripe"
+                                | "openseo:Clicks"
+                                | "openseo:Impressions"
+                        ) || key.strip_prefix("postgres:").is_some_and(|s| !s.is_empty())
+                            || key
+                                .strip_prefix("stripe:")
+                                .is_some_and(|s| s.len() == 3 && s.bytes().all(|b| b.is_ascii_lowercase()));
+                        if !valid
+                            || key.len() > 128
+                            || key.chars().any(char::is_control)
+                            || !unique.insert(key)
+                            || unique.len() > 100
+                        {
+                            return Err(invalid());
+                        }
+                    }
+                    Some(ids)
+                } else {
+                    None
+                };
+                if sqlx::query!(
+                    "UPDATE projects SET portfolio_charts=$1 WHERE id=$2 AND owner_id=$3",
+                    charts,
+                    id,
+                    owner
+                )
+                .execute(&mut *tx)
+                .await?
+                .rows_affected()
+                    == 0
+                {
+                    return Err(missing());
+                }
+            }
             "save_template" => {
                 let body = c.body.as_deref().ok_or_else(invalid)?;
                 if body.len() > 32000 || body.lines().count() > 100 || body.contains('\r') {
@@ -342,7 +390,7 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
     }
     let offset = i64::from(c.offset.unwrap_or_default());
     let rows=sqlx::query_scalar!(r#"
- SELECT jsonb_build_object('id',p.id,'name',name,'domain',domain,
+ SELECT jsonb_build_object('id',p.id,'name',name,'domain',domain,'charts',p.portfolio_charts,
  'shipping',CASE WHEN $2::uuid IS NOT NULL THEN jsonb_build_object(
  'pulls',(SELECT jsonb_agg(x ORDER BY x.shipped DESC,x.ref) FROM
  (SELECT ref,title,author,shipped FROM github_changes WHERE project_id=p.id AND kind='pull' ORDER BY shipped DESC,ref LIMIT 20 OFFSET $3) x),

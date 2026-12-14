@@ -477,3 +477,10 @@ body:has(#studio) .container{max-width:1440px}
 .s-service-group>.s-row{border-bottom:1px solid var(--border);padding-bottom:.5rem;margin-bottom:1rem}
 .s-service-group h2 small{display:inline-block;margin-left:.7rem;vertical-align:middle;border-radius:1rem;background:var(--bg-soft);padding:.1rem .65rem;letter-spacing:normal}
 .s-service-group .s-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
+#studio .s-line .s-metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(110px,100%),1fr));align-items:start}
+#studio .s-line .btn{display:block;margin-top:.45rem;font-size:.8rem;padding:.24rem .55rem}
+#studio dialog:has(.s-chart-options){max-height:90dvh;overflow:auto}
+.s-chart-options .s-row{flex-wrap:nowrap;padding:.45rem 0;border-bottom:1px solid var(--border)}
+.s-chart-options label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 .6rem;flex:1;overflow-wrap:anywhere;cursor:pointer}
+.s-chart-options small{grid-column:2}
+.s-chart-options .btn:disabled{opacity:.35}

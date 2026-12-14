@@ -3097,3 +3097,26 @@ async fn studio_services(pool: PgPool) {
     let (_, _, raw) = send(&app, cmd(&a, remove)).await;
     assert_eq!(json_of(&raw)["services"], json!([]));
 }
+
+#[cfg(feature = "api")]
+#[sqlx::test(migrations = "../migrations")]
+async fn portfolio_chart_preferences(pool: PgPool) {
+    use serde_json::json;
+    let (_, a) = settings_user(&pool, "a@example.com").await;
+    let (_, b) = settings_user(&pool, "b@example.com").await;
+    let app = app(pool);
+    let cmd = |cookie: &str, v| json_post("/dashboard/studio", &v, Some(cookie));
+    let (_, _, raw) = send(&app, cmd(&a, json!({"action":"create","name":"One"}))).await;
+    let id = &json_of(&raw)["projects"][0]["id"];
+    let save = |charts: serde_json::Value| json!({"action":"save_charts","project":id,"charts":charts});
+    let order = json!(["listmonk", "openseo:Clicks", "postgres:signups"]);
+    assert_eq!(send(&app, cmd(&b, save(order.clone()))).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&app, cmd(&a, save(json!(["listmonk", "listmonk"])))).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(send(&app, cmd(&a, save(order.clone()))).await.0, StatusCode::OK);
+    let (_, _, raw) = send(&app, cmd(&a, json!({"action":"list"}))).await;
+    assert_eq!(json_of(&raw)["projects"][0]["charts"], order);
+    let (_, _, raw) = send(&app, cmd(&a, save(json!([])))).await;
+    assert_eq!(json_of(&raw)["projects"][0]["charts"], json!([]));
+    let (_, _, raw) = send(&app, cmd(&a, json!({"action":"reset_charts","project":id}))).await;
+    assert!(json_of(&raw)["projects"][0]["charts"].is_null());
+}

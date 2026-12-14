@@ -166,6 +166,7 @@
       const data = await r.json();
       if (seq !== request) return;
       if (!r.ok) throw Error(data.error || "Could not save.");
+      if (["save_charts", "reset_charts"].includes(cmd.action)) return run({action:"list"});
       if (cmd.action === "create" || cmd.action === "edit")
         history.pushState(null, "", "#" + data.projects[0].id);
       if (cmd.action !== "show") offset = 0;
@@ -325,6 +326,12 @@
 
   function plot(label, days, currency, windowRange, gauge = false) {
     const all = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
+    // A single balance has no line segment. Reuse the dated bars even on Projects.
+    const compact = gauge && !windowRange;
+    if (compact && all.length) {
+      const through = all.at(-1)[0];
+      windowRange = {start: iso(Date.parse(through) - 29 * dayMs), through};
+    }
     const entries = windowRange
       ? all.filter(([day]) => day >= windowRange.start && day <= windowRange.through)
       : all.slice(-30);
@@ -369,7 +376,7 @@
         el("span", !diff ? "" : up ? "gain" : "loss", delta),
       ),
     );
-    if (windowRange) {
+    if (windowRange && !compact) {
       const { start, through } = windowRange;
       const expected = 1 + (Date.parse(through) - Date.parse(start)) / dayMs;
       meter.append(note(entries.length === expected ? expected + (expected === 1 ? " day" : " days") :
@@ -413,6 +420,10 @@
         bar.append(title);
         svg.append(bar);
       });
+      if (compact) {
+        meter.append(svg);
+        return meter;
+      }
       const readout = note("");
       svg.onpointermove = (event) => {
         const bounds = svg.getBoundingClientRect();
@@ -478,72 +489,110 @@
       );
     return el("div", "s-scroll", t);
   }
-  function metrics(p, full = null) {
-    const trend = (label, days, currency) => plot(label, days, currency, full);
+  // Stable IDs follow the source, not a translated label or JSON key order.
+  function catalog(p) {
+    const charts = [];
+    for (const provider of ["posthog-us", "posthog-eu", "openseo", "stripe", "listmonk", "postgres"]) {
+      const d = p.sources?.[provider]?.snapshot;
+      if (!d) continue;
+      const add = (id, label, days, currency) => charts.push({ id, label, days, currency });
+      if (d.days) {
+        const both = p.sources["posthog-us"] && p.sources["posthog-eu"];
+        add(provider, both ? "Pageviews · " + provider.slice(-2).toUpperCase() : "Pageviews", d.days);
+      } else if (provider === "openseo") {
+        for (const key of ["Clicks", "Impressions"])
+          if (d.series?.[key]) add(provider + ":" + key, key, d.series[key]);
+      } else if (provider === "stripe") {
+        const currencies = Object.keys(d.minor_units || {}).sort();
+        for (const cc of currencies)
+          add("stripe:" + cc, "Net " + cc.toUpperCase(), d.series?.[cc] || { [d.from]: d.minor_units[cc] }, cc);
+        if (!currencies.length)
+          add("stripe", "Payments", Object.fromEntries(Array.from({ length: d.day_count || 30 },
+            (_, i) => [iso(Date.parse(d.from) + dayMs * i), 0])));
+      } else if (provider === "listmonk") {
+        add(provider, "Subscribers", d.confirmed);
+      } else if (d.rows) {
+        const keys = Object.keys(d.rows[0] || {}).sort();
+        for (const key of keys) {
+          if (key === "day" || !d.rows.every(r => typeof r[key] === "number" && typeof r.day === "string")) continue;
+          const days = Object.fromEntries(d.rows.map(r => [r.day, r[key]]));
+          if (Object.keys(days).length === d.rows.length)
+            add("postgres:" + key, key.replaceAll("_", " "), days);
+        }
+      }
+    }
+    return charts;
+  }
+  function selectedCharts(p, all) {
+    if (!p.charts) return all;
+    // A Stripe account with no payments yet has no currency to select.
+    return p.charts.flatMap(id => all.filter(c => c.id === id ||
+      (id === "stripe" && c.id.startsWith("stripe:") && !p.charts.includes(c.id))));
+  }
+  function metrics(p, full = null, all = catalog(p)) {
     const grid = el("div", "s-metrics");
-    for (const [provider, s] of Object.entries(p.sources || {})) {
-      if (provider === "github") continue;
-      const d = s.snapshot;
-      if (!d) {
-        grid.append(note(provider + " · pending"));
+    for (const c of full ? all : selectedCharts(p, all)) {
+      if (c.id !== "listmonk") {
+        grid.append(plot(c.label, c.days, c.currency, full));
         continue;
       }
-      if (provider === "listmonk") {
-        // Unlike completed-day traffic, this is a point-in-time balance.
-        const range = full && full.preset !== "custom" ? {
-          start: full.preset === "ytd" ? full.start : iso(Date.parse(full.start) + dayMs),
-          through: iso(Date.parse(full.through) + dayMs),
-        } : full;
-        grid.append(plot("Confirmed subscribers · latest in range", d.confirmed, null, range, true));
-      } else if (d.days) grid.append(trend("Pageviews", d.days));
-      else if (d.rows) {
-        let plotted = false;
-        for (const key of Object.keys(d.rows[0] || {})) {
-          if (
-            key === "day" ||
-            !d.rows.every(
-              (r) => typeof r[key] === "number" && typeof r.day === "string",
-            )
-          )
-            continue;
-          const days = Object.fromEntries(d.rows.map((r) => [r.day, r[key]]));
-          if (Object.keys(days).length !== d.rows.length) continue;
-          grid.append(trend(key.replaceAll("_", " "), days));
-          plotted = true;
-        }
-        if (!plotted) grid.append(note(d.rows.length + " SQL rows"));
-      } else if (d.series && Object.keys(d.series).length) {
-        for (const [label, days] of Object.entries(d.series))
-          grid.append(
-            trend(
-              d.minor_units ? "Net " + label.toUpperCase() : label,
-              days,
-              d.minor_units ? label : null,
-            ),
-          );
-      } else if (d.minor_units) {
-        if (!Object.keys(d.minor_units).length) {
-          const days = Object.fromEntries(
-            Array.from({ length: d.day_count || 30 }, (_, i) => [
-              new Date(Date.parse(d.from) + 86400000 * i)
-                .toISOString()
-                .slice(0, 10),
-              0,
-            ]),
-          );
-          grid.append(trend("Payments", days));
-        }
-        for (const [cc, v] of Object.entries(d.minor_units))
-          grid.append(trend(cc, { [d.from]: v }, cc));
-      } else
-        grid.append(
-          note(d.clicks + " clicks · " + d.impressions + " impressions"),
-        );
+      const range = full && full.preset !== "custom" ? {
+        start: full.preset === "ytd" ? full.start : iso(Date.parse(full.start) + dayMs),
+        through: iso(Date.parse(full.through) + dayMs),
+      } : full;
+      grid.append(plot(full ? "Confirmed subscribers · latest in range" : c.label, c.days, null, range, true));
+    }
+    if (full || !p.charts) {
+      for (const [provider, s] of Object.entries(p.sources || {})) {
+        if (provider === "github") continue;
+        if (!s.snapshot) grid.append(note(provider + " · pending"));
+        else if (s.snapshot.rows && !all.some(c => c.id.startsWith("postgres:")))
+          grid.append(note(s.snapshot.rows.length + " SQL rows"));
+        else if (provider === "openseo" && !s.snapshot.series)
+          grid.append(note(s.snapshot.clicks + " clicks · " + s.snapshot.impressions + " impressions"));
+      }
     }
     if (!grid.childElementCount)
-      grid.append(link("Connect data", p.id + "/data"));
+      grid.append(all.length ? note("No charts selected") : link("Connect data", p.id + "/data"));
     if (full) grid.classList.add("s-large");
     return grid;
+  }
+  function chartEditor(p) {
+    const all = catalog(p);
+    const chosen = selectedCharts(p, all);
+    const enabled = new Set(chosen);
+    const order = [...chosen, ...all.filter(c => !enabled.has(c))];
+    const list = el("div", "s-chart-options");
+    function draw() {
+      list.replaceChildren();
+      order.forEach((c, i) => {
+        const check = el("input", "");
+        check.type = "checkbox";
+        check.checked = enabled.has(c);
+        check.onchange = () => check.checked ? enabled.add(c) : enabled.delete(c);
+        const move = (step, text) => {
+          const j = i + step;
+          const button = btn(step < 0 ? "↑" : "↓", () => {
+            [order[i], order[j]] = [order[j], order[i]];
+            draw();
+            const buttons = list.children[j].querySelectorAll("button");
+            (buttons[step < 0 ? 0 : 1].disabled ? list.children[j].querySelector("input") : buttons[step < 0 ? 0 : 1]).focus();
+          });
+          button.disabled = !order[j];
+          button.setAttribute("aria-label", "Move " + c.label + " " + text);
+          return button;
+        };
+        list.append(row(el("label", "", check, c.label, note(c.id.split(":")[0])),
+          move(-1, "up"), move(1, "down")));
+      });
+    }
+    draw();
+    dialog(p.name + " · Charts", el("div", "",
+      note("Choose and order charts for Projects only. Overview always shows all charts."),
+      list,
+      row(btn("Restore defaults", () => run({action:"reset_charts", project:p.id})),
+        btn("Save charts", () => run({action:"save_charts", project:p.id,
+          charts:order.filter(c => enabled.has(c)).map(c => c.id)})))));
   }
   function template(body, saved) {
     const list = el("div", "s-wide");
@@ -633,6 +682,7 @@
     );
     if (!items.length) out.append(heading("Create your first project."));
     items.forEach((p, i) => {
+      const all = catalog(p);
       const a = link(p.name, p.id);
       if (i < 9) shortcut(String(i + 1), a);
       out.append(
@@ -644,8 +694,9 @@
             "",
             heading(a),
             note(p.pending + " open · " + p.ready + "/" + p.total + " checks"),
+            ...(p.charts || all.length ? [btn("Charts", () => chartEditor(p))] : []),
           ),
-          metrics(p),
+          metrics(p, null, all),
         ),
       );
     });
