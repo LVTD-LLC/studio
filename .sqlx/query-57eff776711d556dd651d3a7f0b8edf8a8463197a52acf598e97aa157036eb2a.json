@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entries e SET status=$1 FROM projects p WHERE e.project_id=p.id AND p.id=$2 AND p.owner_id=$3 AND e.id=$4 AND (kind='process' OR (kind='task' AND $1 IN ('open','done')))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "57eff776711d556dd651d3a7f0b8edf8a8463197a52acf598e97aa157036eb2a"
+}
