@@ -73,6 +73,7 @@
       [
         "Project",
         [
+          ["O", "Overview"],
           ["T", "Tasks"],
           ["C", "Checklist"],
           ["R", "Crons"],
@@ -86,6 +87,7 @@
         "Actions",
         [
           ["N", "New project or item"],
+          ["↑ ↓", "Move between tasks"],
           ["X", "Toggle focused task"],
           ["Delete", "Delete focused task"],
           ["/", "Focus editor"],
@@ -120,7 +122,7 @@
       root.inert ||
       e.repeat ||
       root.querySelector("dialog") ||
-      e.target.matches("input,select,textarea,[contenteditable]")
+      e.target.matches("input:not(.s-task input),select,textarea,[contenteditable]")
     )
       return;
     const k = e.key.toLowerCase();
@@ -180,12 +182,15 @@
           : cmd.action === "list"
             ? portfolio(data.projects)
             : detail(data.projects[0]);
+      const oldTasks = [...root.querySelectorAll(".s-task input")];
+      const index = oldTasks.findIndex(c => c.dataset.entry === cmd.entry);
       root.replaceChildren(page);
-      if (cmd.entry && parts()[1] === "tasks") {
+      if (parts()[1] === "tasks") {
         root.inert = false;
-        const checks = root.querySelectorAll(".s-task input");
-        const match = [...checks].find((c) => c.dataset.entry === cmd.entry);
-        (match || checks[0])?.focus();
+        const checks = [...root.querySelectorAll(".s-task input")];
+        const match = checks.find(c => c.dataset.entry === cmd.entry);
+        const next = Math.max(0, Math.min(index, checks.length - 1));
+        (match || checks[next] || root.querySelector('[aria-keyshortcuts="n"]'))?.focus();
       }
       if (["list", "create", "edit"].includes(cmd.action))
         window.scrollTo(0, 0);
@@ -601,10 +606,18 @@
     return out;
   }
   function sources(p) {
-    const out = el("div", "");
-    for (const [provider, s] of Object.entries(p.sources || {})) {
+    const names = {
+      "posthog-us": "PostHog · US", "posthog-eu": "PostHog · EU",
+      github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
+    };
+    const connected = Object.entries(p.sources || {});
+    const out = el("div", "", heading("Integrations · " + connected.length));
+    if (!connected.length) out.append(note("Connect a service below to see metrics and sync times."));
+    for (const [provider, s] of connected) {
+      const stamp = el("time", "", s.synced ? "Last sync · " + date(s.synced) : "Pending first sync");
+      if (s.synced) stamp.dateTime = s.synced;
       const card = box(
-        row(heading(provider), note(s.synced ? date(s.synced) : "Pending")),
+        row(el("strong", "", names[provider] || provider), stamp),
         row(
           s.snapshot?.mode === "push" ? note("Published by GitHub Actions") : btn("Refresh", () =>
             run({ action: "refresh", project: p.id, provider }),
@@ -627,8 +640,8 @@
       out.append(card);
     }
     out.append(
-      box(
-        heading("GitHub"),
+      heading("Add or replace a connection"),
+      fold("GitHub",
         note(
           "Merged pull requests and default-branch commits · daily at 04:00 UTC. For private repositories use a fine-grained token with read-only Contents and Pull requests.",
         ),
@@ -644,8 +657,7 @@
           { provider: "github" },
         ),
       ),
-      box(
-        heading("Connect service"),
+      fold("PostHog, OpenSEO or Stripe",
         note(
           "PostHog: project ID and personal key. OpenSEO: project ID and Basic header. Stripe: restricted Charges read key; leave ID blank for single account. Sync daily at 04:00 UTC.",
         ),
@@ -661,8 +673,7 @@
           p,
         ),
       ),
-      box(
-        heading("PostgreSQL"),
+      fold("PostgreSQL",
         note(
           "Use an approved target and a dedicated read-only password. Return up to 100 rows. For charts, return one day per row as day plus numeric columns. SQL and results are visible to your agents.",
         ),
@@ -800,31 +811,24 @@
       ["data", "d", "Data", Object.keys(p.sources || {}).length + " connected"],
     ];
     const nav = el("nav", "s-tabs");
-    const out = el(
-      "div",
-      "",
-      row(
-        shortcut("p", link("← Portfolio", "")),
-        row(
-          shortcut("e", link("Edit", id + "/edit")),
-          shortcut("g", link("Agents", "agents")),
-          helpButton(),
-        ),
-      ),
-      page ? link(p.name, id) : note(p.domain || "Project"),
-      el(
-        "h1",
-        "",
-        page === "edit"
-          ? "Edit project"
-          : tabs.find((t) => t[0] === page)?.[2] || p.name,
-      ),
-      nav,
+    nav.setAttribute("aria-label", "Project");
+    const out = el("div", "s-content",
+      el("h1", "", page === "edit" ? "Edit project" : tabs.find(t => t[0] === page)?.[2] || "Overview"),
     );
-    for (const [path, key, label, count] of tabs) {
-      const a = shortcut(key, link(label, id + "/" + path));
-      if (page === path) a.setAttribute("aria-current", "page");
-      if (!page && count !== undefined) a.append(note(String(count)));
+    const workspace = el("div", "s-workspace", nav, out);
+    const shell = el("div", "",
+      row(row(shortcut("p", link("← Projects", "")), link(p.name, id)),
+          row(shortcut("g", link("Agents", "agents")), helpButton())),
+      workspace,
+    );
+    for (const [path, key, label, count] of [
+      ["", "o", "Overview", p.domain],
+      ...tabs,
+      ["edit", "e", "Edit project"],
+    ]) {
+      const a = shortcut(key, link(label, path ? id + "/" + path : id));
+      if ((page || "") === path) a.setAttribute("aria-current", "page");
+      if (count) a.append(note(count));
       nav.append(a);
     }
     if (!page) {
@@ -836,17 +840,11 @@
       );
       const pg = p.sources?.postgres?.snapshot;
       if (pg) out.append(fold("SQL results", table(pg.rows)));
-      const stamps = el("div", "s-stamps");
-      for (const [name, s] of Object.entries(p.sources || {}))
-        stamps.append(
-          note(name + " · " + (s.synced ? date(s.synced) : "pending")),
-        );
-      out.append(stamps);
-      return out;
+      return shell;
     }
     if (page === "shipped") {
       out.append(shipping(p));
-      return out;
+      return shell;
     }
     if (page === "edit") {
       out.append(
@@ -863,11 +861,11 @@
           ),
         ),
       );
-      return out;
+      return shell;
     }
     if (page === "data") {
       out.append(sources(p));
-      return out;
+      return shell;
     }
     const choices = [
       ["none", "No one"],
@@ -913,7 +911,7 @@
           "Log update",
         ],
       }[page] || [];
-    if (!kind) return out;
+    if (!kind) return shell;
     const entries = (p.entries || []).filter((e) => e.kind === kind);
     const add = () => dialog(title, form(action, id, fields, title));
     out.append(
@@ -923,17 +921,20 @@
             ? "Inventory only · Studio does not schedule these jobs"
             : kind === "log"
               ? p.logs + " updates"
-              : entries.length + " items",
+              : kind === "task"
+                ? p.pending + " open · " + (p.tasks - p.pending) + " done"
+                : entries.length + (entries.length === 1 ? " item" : " items"),
         ),
         shortcut("n", btn("+ " + title, add)),
       ),
     );
     if (kind === "task")
       out.append(
-        note("Focus a checkbox · X to mark done or reopen · Delete to remove"),
+        note("↑ ↓ Move · X Complete or reopen · Delete Remove"),
       );
     const list = box(),
       groups = new Map();
+    if (kind === "task") list.classList.add("s-tasks");
     for (const e of entries) {
       const change = (status) =>
         run({ action: "set", project: id, entry: e.id, status });
@@ -969,18 +970,26 @@
           c.checked = !c.checked;
         };
         c.dataset.entry = e.id;
-        c.setAttribute("aria-keyshortcuts", "x Delete");
+        c.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown x Delete");
+        remove.setAttribute("aria-label", "Remove " + e.body);
         c.onkeydown = (event) => {
           if (
             event.isComposing ||
             event.altKey ||
             event.metaKey ||
             event.ctrlKey ||
-            event.repeat ||
+            event.shiftKey ||
             root.inert
           )
             return;
           const key = event.key.toLowerCase();
+          if (key === "arrowup" || key === "arrowdown") {
+            event.preventDefault();
+            const checks = [...list.querySelectorAll(".s-task input")];
+            checks[checks.indexOf(c) + (key === "arrowup" ? -1 : 1)]?.focus();
+            return;
+          }
+          if (event.repeat) return;
           if (key !== "delete" && key !== "x") return;
           event.preventDefault();
           if (key === "delete") remove.click();
@@ -1033,7 +1042,7 @@
       group.open = true;
       list.append(group);
     }
-    if (!entries.length) list.append(note("Nothing here yet."));
+    if (!entries.length) list.append(note(kind === "task" ? "No tasks yet. Press N to add the first one." : "Nothing here yet."));
     out.append(list);
     if (kind === "log") {
       const more = (n) => {
@@ -1053,7 +1062,7 @@
         out.append(event);
       }
     }
-    return out;
+    return shell;
   }
   addEventListener("hashchange", () => {
     scrollTo(0, 0);

@@ -363,16 +363,12 @@ img.account-avatar { object-fit: cover; }
 #studio dialog .s-form{display:grid;grid-template-columns:100%}
 #studio .s-line{display:grid;grid-template-columns:minmax(150px,1fr) 5fr;gap:1.4rem;align-items:center;padding:1rem 0;border-bottom:1px solid var(--border)}
 #studio .s-line h2{font-size:1.13rem}
-.s-metrics,.s-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:1rem}
+.s-metrics{display:flex;flex-wrap:wrap;align-items:center;gap:1rem}
 .s-metric{flex:1 1 105px;max-width:180px;min-width:0;font-variant-numeric:tabular-nums}
 .s-metric svg{width:100%;height:34px;display:block;max-width:140px}
 .s-metric small{display:block;text-transform:capitalize}
 .s-metric span{font-size:.8rem;margin-left:.4rem}
 .gain{color:#168663}.loss{color:#cc5034}
-#studio .s-tabs{margin:1rem 0;gap:.45rem}
-#studio .s-tabs a{padding:.75rem;border-radius:.65rem;flex:auto;background:var(--bg-soft);border:1px solid var(--border);text-decoration:none}
-#studio .s-tabs a:hover,#studio .s-tabs [aria-current]{border-color:var(--accent)}
-.s-tabs small{display:block;margin-top:.3rem}
 .s-form label.s-wide{flex-basis:100%}
 #studio textarea{min-height:155px;font:14px/1.6 var(--mono)}
 .s-md{white-space:pre-wrap;line-height:1.6;margin-top:.6rem}
@@ -383,15 +379,9 @@ img.account-avatar { object-fit: cover; }
 .s-scroll :is(td,th){padding:.55rem;border-bottom:1px solid var(--border)}
 @media(max-width:700px){#studio .s-line{grid-template-columns:100%;gap:.6rem}.s-metric{flex-basis:90px}}
 /* Project tiles share tracks: the last chart never grows to fill an empty row. */
-#studio .s-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:stretch}
-#studio .s-tabs a{padding:.8rem;font-size:.95rem}
-#studio .s-tabs kbd{float:right;margin-top:.14rem}
-#studio .s-tabs small{margin-top:.55rem;font-size:.74rem}
 .s-large{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.35rem 1.8rem;align-items:start}
 .s-large .s-metric{max-width:none;font-size:1.5rem;border-top:1px solid var(--border);padding-top:.75rem}
 .s-large .s-metric svg{width:100%;height:auto;max-width:none;margin-top:.35rem}
-.s-stamps{display:flex;flex-wrap:wrap;gap:.45rem 1.4rem;margin:1rem 0}
-#studio .s-stamps small{font-size:.7rem}
 #studio dialog:has(.s-keys){width:min(94vw,740px);max-height:88dvh;overflow:auto}
 .s-keys{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem 2rem;border-top:1px solid var(--border);margin-top:1rem;padding-top:1rem}
 .s-keys section:nth-child(2){grid-column:2;grid-row:1/3}
@@ -399,10 +389,33 @@ img.account-avatar { object-fit: cover; }
 #studio .s-keys .s-row{font-size:.95rem;min-height:1.8rem}
 #studio .s-keys kbd{min-width:1.9rem;text-align:center;padding:.3rem .55rem;font-size:.8rem;box-shadow:0 2px var(--border);background:var(--bg-soft);color:var(--fg)}
 #studio img{border-radius:50%;object-fit:cover}
-@media(max-width:940px){#studio .s-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:680px){#studio .s-tabs,.s-large{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.s-keys{display:block}.s-keys section+section{margin-top:1.2rem}.s-large .s-metric{font-size:1.2rem}}
+@media(max-width:680px){.s-large{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.s-keys{display:block}.s-keys section+section{margin-top:1.2rem}.s-large .s-metric{font-size:1.2rem}}
 #studio .s-template>div{flex-basis:100%}
 #studio .s-template input:first-child{flex:1 1 9rem}
 #studio .s-template input:nth-child(2){flex:3 1 16rem}
 #studio .s-task+.s-row select{width:auto;max-width:100%;margin:0}
-#studio .s-task:focus-within{outline:2px solid var(--accent);outline-offset:4px}
+.s-workspace{display:grid;grid-template-columns:13rem minmax(0,1fr);gap:clamp(1.4rem,4vw,4rem);align-items:start;margin-top:1.6rem}
+.s-tabs{display:grid;gap:.22rem;position:sticky;top:5rem;max-height:calc(100dvh - 6rem);overflow:auto}
+#studio .s-tabs a{padding:.6rem .8rem;border-radius:.6rem;font-size:.95rem;color:var(--fg);text-decoration:none;border:1px solid transparent}
+#studio .s-tabs a:hover,#studio .s-tabs [aria-current]{background:var(--bg-soft)}
+#studio .s-tabs [aria-current]{border-color:var(--accent);color:var(--accent)}
+#studio .s-tabs small{display:block;font-size:.72rem}
+.s-tabs kbd{float:right}
+#studio .s-content h1{margin:0 0 1rem;font-size:clamp(1.7rem,3vw,2.4rem)}
+.s-content time{color:var(--fg-muted);font: .8rem var(--mono)}
+#studio .s-tasks{padding:.3rem;overflow:hidden}
+.s-tasks>.s-row{margin:0;padding:.65rem .85rem;border-radius:.6rem}
+.s-tasks>.s-row+.s-row{border-top:1px solid var(--border)}
+.s-tasks>.s-row:is(:hover,:focus-within){background:var(--bg-soft)}
+.s-tasks>.s-row:focus-within{box-shadow:inset 3px 0 var(--accent)}
+.s-tasks .s-task{flex:1 1 14rem;margin:0;min-height:2rem;min-width:0}
+.s-tasks .s-row .s-row{margin:0;min-width:0;max-width:100%}
+#studio .s-tasks select{max-width:min(13rem,100%);min-width:0}
+#studio .s-tasks button{font-size:.8rem;color:var(--fg-muted);padding:.4rem .6rem}
+#studio .s-tasks button:hover{color:var(--accent)}
+@media(max-width:800px){
+ .s-workspace{display:block;margin-top:.7rem}
+ .s-tabs{position:static;max-height:none;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:1.2rem}
+ #studio .s-tabs a{padding:.45rem;background:var(--bg-soft);font-size:.85rem}
+ #studio .s-tabs small{display:none}
+}

@@ -4,6 +4,9 @@
 # 2026-12-14 — Private GitHub publishers
 - Accept scoped, write-only shipping summaries from GitHub Actions without storing a GitHub access token. Keep pull-based sync for regular connections.
 
+# 2026-12-14 — Project workspace
+- Navigate from the sidebar, inspect integration sync times in Data, and move between tasks with ↑/↓. Added MCP field hints and actionable command errors.
+
 # 2026-12-14 — Project defaults and tasks
 - Added Projects navigation, a per-account checklist template for new projects, and task assignment to the owner, an agent or no one. Focus a task checkbox to toggle with X or confirm removal with Delete.
 
