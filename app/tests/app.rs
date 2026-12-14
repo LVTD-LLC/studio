@@ -2964,3 +2964,40 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[cfg(feature = "api")]
+#[sqlx::test(migrations = "../migrations")]
+async fn shipping_publisher_is_write_only_and_bound_to_one_repo(pool: PgPool) {
+    use serde_json::json;
+    let (user, cookie) = settings_user(&pool, "publisher@example.com").await;
+    let app = app(pool.clone());
+    let (_, _, created) =
+        send(&app, json_post("/dashboard/studio", &json!({"action":"create","name":"Demo"}), Some(&cookie))).await;
+    let project = json_of(&created)["projects"][0]["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap();
+    let key = format!("feed_{}", "a".repeat(64));
+    sqlx::query!("INSERT INTO connections(project_id,provider,external_id,credential,snapshot,refresh_due)
+ SELECT id,'github','owner/test',digest($2::text,'sha256'),jsonb_build_object('mode','push'),'infinity' FROM projects WHERE id=$1 AND owner_id=$3",project,&key,user.id).execute(&pool).await.unwrap();
+    let request = |repo: &str, key: &str, reference: &str| {
+        let mut req = json_post(
+            "/api/v1/shipping",
+            &json!({"repository":repo,"changes":[{"kind":"pull","ref":reference,"title":"First","author":"me","shipped":"2026-01-01T10:00:00Z"}]}),
+            None,
+        );
+        req.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
+        req
+    };
+    for (repo, k) in [("owner/wrong", &key), ("owner/test", &format!("feed_{}", "b".repeat(64)))] {
+        assert_eq!(send(&app, request(repo, k, "12")).await.0, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(send(&app, request("owner/test", &key, "../other")).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    for _ in 0..2 {
+        assert_eq!(send(&app, request("owner/test", &key, "12")).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(send(&app, bearer("/api/v1/me", Some(&key))).await.0, StatusCode::UNAUTHORIZED);
+    let (_, _, s) =
+        send(&app, json_post("/dashboard/studio", &json!({"action":"show","project":project}), Some(&cookie))).await;
+    let p = &json_of(&s)["projects"][0];
+    assert_eq!(p["sources"]["github"]["snapshot"]["pulls"], 1);
+    assert_eq!(p["shipping"]["pulls"][0]["ref"], "12");
+    assert!(!s.contains(&key));
+}

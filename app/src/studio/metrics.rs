@@ -1,4 +1,4 @@
-mod github;
+pub(crate) mod github;
 mod postgres;
 use super::*;
 use app_core::Pool;
@@ -101,7 +101,7 @@ async fn refresh(
     let Some(row) = sqlx::query!(
         r#"SELECT revision,external_id,statement,pgp_sym_decrypt(credential,$4) as "token!"
         FROM projects p JOIN connections c ON c.project_id=p.id
-        WHERE p.id=$1 AND owner_id=$2 AND provider=$3 AND ($5::uuid IS NULL OR revision=$5)"#,
+        WHERE p.id=$1 AND owner_id=$2 AND provider=$3 AND ($5::uuid IS NULL OR revision=$5) AND (snapshot->>'mode') IS DISTINCT FROM 'push'"#,
         p,
         owner,
         provider,

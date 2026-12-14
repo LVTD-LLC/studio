@@ -155,15 +155,85 @@ pub(super) async fn sync(
     .ok_or_else(missing)?;
     let mut changes = pulls.changes;
     changes.extend(commits.changes);
-    sqlx::query!("INSERT INTO github_changes(project_id,kind,ref,title,author,shipped)
-        SELECT DISTINCT ON(kind,ref) $1,kind,ref,title,author,shipped
-        FROM jsonb_to_recordset($2::text::jsonb) AS c(kind text,ref text,title text,author text,shipped timestamptz)
-        ON CONFLICT(project_id,kind,ref) DO UPDATE SET title=excluded.title,author=excluded.author,shipped=excluded.shipped",
-        p,json!(changes).to_string()).execute(&mut *tx).await?;
+    upsert(&mut tx, p, json!(changes).to_string()).await?;
     sqlx::query!("UPDATE connections SET synced=now(),snapshot=(
         SELECT jsonb_build_object('pulls',count(*) FILTER(WHERE kind='pull'),'commits',count(*) FILTER(WHERE kind='commit'),
         'next_pull',$2::int,'next_commit',$3::int) FROM github_changes WHERE project_id=$1)
         WHERE project_id=$1 AND provider='github'",p,pulls.next as i32,commits.next as i32).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn upsert(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, p: Uuid, changes: String) -> Result<(), ApiError> {
+    sqlx::query!("INSERT INTO github_changes(project_id,kind,ref,title,author,shipped)
+        SELECT DISTINCT ON(kind,ref) $1,kind,ref,title,author,shipped
+        FROM jsonb_to_recordset($2::text::jsonb) AS c(kind text,ref text,title text,author text,shipped timestamptz)
+        ON CONFLICT(project_id,kind,ref) DO UPDATE SET title=excluded.title,author=excluded.author,shipped=excluded.shipped",
+        p,changes).execute(&mut **tx).await?;
+
+    Ok(())
+}
+
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Publication {
+    repository: String,
+    changes: Vec<Summary>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+struct Summary {
+    kind: String,
+    #[serde(rename = "ref")]
+    reference: String,
+    author: String,
+    title: String,
+    shipped: String,
+}
+
+pub(crate) async fn publish(db: &Pool, token: &str, batch: Publication) -> Result<(), ApiError> {
+    use sha2::{Digest, Sha256};
+    use time::format_description::well_known::Rfc3339;
+    let denied = || Status(StatusCode::UNAUTHORIZED, "Invalid publisher.".into());
+    if !token.starts_with("feed_") || token.len() != 69 {
+        return Err(denied());
+    }
+    if batch.changes.is_empty() || batch.changes.len() > 50 {
+        return Err(invalid());
+    }
+    for row in &batch.changes {
+        let valid = match row.kind.as_str() {
+            "pull" => row.reference.parse::<u64>().is_ok_and(|n| n > 0 && n.to_string() == row.reference),
+            "commit" => row.reference.len() == 40 && row.reference.bytes().all(|c| c.is_ascii_hexdigit()),
+            _ => false,
+        };
+        if !valid
+            || row.author.len() > 100
+            || row.title.chars().count() > 240
+            || row.author.contains(char::is_control)
+            || row.title.contains('\0')
+            || OffsetDateTime::parse(&row.shipped, &Rfc3339).is_err()
+        {
+            return Err(invalid());
+        }
+    }
+    let digest = Sha256::digest(token.as_bytes()).to_vec();
+    let mut tx = db.begin().await?;
+    // The locked connection determines the owner and project; the caller cannot choose either.
+    let p = sqlx::query_scalar!(
+        "SELECT project_id FROM connections WHERE provider='github' AND snapshot->>'mode'='push'
+ AND external_id=$1 AND credential=$2 FOR UPDATE",
+        batch.repository,
+        digest
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(denied)?;
+    upsert(&mut tx, p, json!(batch.changes).to_string()).await?;
+    sqlx::query!("UPDATE connections SET synced=now(),snapshot=(
+ SELECT jsonb_build_object('mode','push','pulls',count(*) FILTER(WHERE kind='pull'),'commits',count(*) FILTER(WHERE kind='commit'))
+ FROM github_changes WHERE project_id=$1) WHERE project_id=$1 AND provider='github'",p).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }

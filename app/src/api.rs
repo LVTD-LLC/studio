@@ -51,7 +51,11 @@ pub fn router() -> Router<SharedState> {
 /// a route added with plain `.route` is served but missing from the
 /// OpenAPI document. Handlers sharing a path go in the same `routes!`.
 fn documented_routes() -> OpenApiRouter<SharedState> {
-    OpenApiRouter::new().routes(routes!(info)).routes(routes!(me)).routes(routes!(studio_command))
+    OpenApiRouter::new()
+        .routes(routes!(info))
+        .routes(routes!(me))
+        .routes(routes!(studio_command))
+        .routes(routes!(shipping))
 }
 
 // ---------------------------------------------------------------------------
@@ -87,6 +91,9 @@ impl utoipa::Modify for Document {
                 .to_owned(),
         );
         openapi.components.get_or_insert_default().add_security_scheme(BEARER, SecurityScheme::Http(scheme));
+        let mut feed = Http::new(HttpAuthScheme::Bearer);
+        feed.description = Some("Publish-only credential for one GitHub repository and Studio project.".into());
+        openapi.components.get_or_insert_default().add_security_scheme("feed_key", SecurityScheme::Http(feed));
     }
 }
 
@@ -342,6 +349,24 @@ async fn studio_command(
     Ok(axum::Json(crate::studio::run(&state, user.id, key, command).await?).into_response())
 }
 
+/// Push GitHub shipping summaries with a dedicated write-only feed token, not an account key.
+#[utoipa::path(post,path="/shipping",tag="studio",security(("feed_key"=[])),request_body=crate::studio::metrics::github::Publication,
+ responses((status=NO_CONTENT,description="Summaries saved"),(status=UNAUTHORIZED,description="Invalid feed credential or repository"),(status=UNPROCESSABLE_ENTITY,description="Invalid batch")))]
+async fn shipping(
+    State(state): State<SharedState>,
+    headers: axum::http::HeaderMap,
+    input: Result<axum::Json<crate::studio::metrics::github::Publication>, axum::extract::rejection::JsonRejection>,
+) -> Result<StatusCode, ApiError> {
+    let token = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    let axum::Json(batch) = input.map_err(|_| ApiError::status(StatusCode::UNPROCESSABLE_ENTITY, "Invalid batch."))?;
+    crate::studio::metrics::github::publish(&state.pool, token, batch).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,7 +380,9 @@ mod tests {
         for (path, item) in document["paths"].as_object().unwrap() {
             for (method, operation) in item.as_object().unwrap() {
                 operations.push(format!("{} {path}", method.to_uppercase()));
-                if path != BASE_PATH {
+                if path == "/api/v1/shipping" {
+                    assert_eq!(operation["security"], json!([{"feed_key":[]}]));
+                } else if path != BASE_PATH {
                     assert_eq!(operation["security"], json!([{ BEARER: [] }]), "{method} {path} needs a key");
                 }
                 assert!(operation["summary"].is_string(), "{method} {path} has a doc comment");
@@ -366,7 +393,7 @@ mod tests {
         }
         operations.sort();
         // Add your endpoints here when you register them in `documented_routes`.
-        assert_eq!(operations, ["GET /api/v1", "GET /api/v1/me", "POST /api/v1/studio"]);
+        assert_eq!(operations, ["GET /api/v1", "GET /api/v1/me", "POST /api/v1/shipping", "POST /api/v1/studio"]);
         assert_eq!(document["components"]["securitySchemes"][BEARER]["scheme"], "bearer");
         let schemas = &document["components"]["schemas"];
         let mut account = schemas["Account"]["properties"].as_object().unwrap().keys().collect::<Vec<_>>();
