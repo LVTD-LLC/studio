@@ -7,6 +7,9 @@
 # 2026-12-14 — Account navigation
 - Moved Checklist template from the portfolio toolbar into the signed-in account menu.
 
+# 2026-12-14 — Activity reader
+- Separate authored updates from audit history and render Markdown lists, quotes, code and clickable plain URLs safely.
+
 # 2026-12-14 — Chart ranges
 - Compare full-width daily charts over preset or custom dates, distinguish gaps from zeroes and support up to 366 daily report rows.
 
