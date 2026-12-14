@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO checklist_templates(owner_id,body) VALUES($1,$2) ON CONFLICT(owner_id) DO UPDATE SET body=excluded.body",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6c8d3cff0d7c8da152ee784bcdaa7c70aa47eff404801013b41e3a37f4a06263"
+}

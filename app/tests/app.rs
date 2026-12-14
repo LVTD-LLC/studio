@@ -405,7 +405,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(21), "expected migrations 0001..0021");
+    assert_eq!(latest, Some(22), "expected migrations 0001..0022");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -1099,7 +1099,7 @@ async fn account_navigation_and_appearance_match_enabled_features(pool: PgPool) 
     let app = app(pool);
     let (_, _, dashboard) = send(&app, get("/dashboard", Some(&cookie))).await;
     let header = dashboard.split("<header").nth(1).unwrap().split("</header>").next().unwrap();
-    assert!(!header.contains("href=\"/dashboard\""));
+    assert!(header.contains("href=\"/dashboard\">Projects</a>"));
     assert!(!dashboard.contains("Account · ") && !dashboard.contains("Member since"));
     assert!(header.contains("Account menu") && header.contains("owner@example.com"));
     assert!(header.contains("href=\"/settings\"") && header.contains("action=\"/sign-out\""));
@@ -1770,6 +1770,19 @@ async fn mcp_serves_the_account_tool_with_api_keys(pool: PgPool) {
     let (_, other) = settings_user(&pool, "other-agent@example.com").await;
     assert_eq!(send(&app, json_post("/dashboard/studio", &profile, Some(&other))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(send(&app, json_post("/dashboard/studio", &profile, Some(&cookie))).await.0, StatusCode::OK);
+    for (session, expected) in [(&cookie, StatusCode::OK), (&other, StatusCode::UNPROCESSABLE_ENTITY)] {
+        let (_, _, created) = send(
+            &app,
+            json_post("/dashboard/studio", &serde_json::json!({"action":"create","name":"Tasks"}), Some(session)),
+        )
+        .await;
+        let cmd = serde_json::json!({"action":"task","project":json_of(&created)["projects"][0]["id"],"body":"Research","assignee":key_id});
+        let (status, _, raw) = send(&app, json_post("/dashboard/studio", &cmd, Some(session))).await;
+        assert_eq!(status, expected);
+        if status == StatusCode::OK {
+            assert_eq!(&json_of(&raw)["projects"][0]["entries"][0]["assignee"], key_id);
+        }
+    }
     let mut edit = profile.clone();
     edit["name"] = serde_json::json!("Scribe");
     edit.as_object_mut().unwrap().remove("entry");
@@ -2875,10 +2888,32 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     let p = &json_of(&raw)["projects"][0];
     assert_eq!(p["total"], 33);
     assert!(p["domain"].is_null() && p.get("phase").is_none());
+    let save = json!({"action":"save_template","body":"Launch\tGo live"});
+    assert_eq!(send(&app, post_cmd(&a, save)).await.0, StatusCode::OK);
+    let (_, _, defaults) = send(&app, post_cmd(&b, json!({"action":"template"}))).await;
+    assert_eq!(json_of(&defaults)["body"].as_str().unwrap().lines().count(), 33);
+    assert_eq!(
+        send(&app, post_cmd(&a, json!({"action":"save_template","body":"bad"}))).await.0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
     let (status, _, second) = send(&app, post_cmd(&a, json!({"action":"create","name":"Two"}))).await;
     assert_eq!(status, StatusCode::OK);
     assert_ne!(p["id"], json_of(&second)["projects"][0]["id"]);
     let id = &p["id"];
+    assert_eq!(json_of(&second)["projects"][0]["total"], 1);
+    let (_, _, raw) =
+        send(&app, post_cmd(&a, json!({"action":"task","project":id,"body":"Test","assignee":"owner"}))).await;
+    let project = &json_of(&raw)["projects"][0];
+    assert_eq!(project["total"], 33);
+    let task = &project["entries"][0];
+    assert_eq!(task["assignee"], "owner");
+    let assign = json!({"action":"assign","project":id,"entry":task["id"],"assignee":"none"});
+    assert_eq!(send(&app, post_cmd(&b, assign.clone())).await.0, StatusCode::NOT_FOUND);
+    let (_, _, changed) = send(&app, post_cmd(&a, assign)).await;
+    assert_eq!(json_of(&changed)["projects"][0]["entries"][0]["assignee"], "none");
+    let remove = json!({"action":"remove","project":id,"entry":task["id"]});
+    assert_eq!(send(&app, post_cmd(&b, remove.clone())).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&app, post_cmd(&a, remove)).await.0, StatusCode::OK);
     let entry = &p["entries"][0]["id"];
     assert_eq!(
         send(&app, post_cmd(&a, json!({"action":"cron","project":id,"category":"0 4 * * * UTC","body":"Sync"})))

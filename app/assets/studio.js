@@ -86,6 +86,8 @@
         "Actions",
         [
           ["N", "New project or item"],
+          ["X", "Toggle focused task"],
+          ["Delete", "Delete focused task"],
           ["/", "Focus editor"],
           ["⌘ / Ctrl ↵", "Submit form"],
           ["?", "Show shortcuts"],
@@ -136,15 +138,19 @@
     offset = 0;
     const [project] = parts();
     run(
-      project === "agents"
-        ? { action: "agents" }
+      ["agents", "template"].includes(project)
+        ? { action: project }
         : project
           ? { action: "show", project }
           : { action: "list" },
     );
   };
   async function run(cmd) {
-    if (root.inert && !["show", "agents", "list"].includes(cmd.action)) return;
+    if (
+      root.inert &&
+      !["show", "agents", "template", "list"].includes(cmd.action)
+    )
+      return;
     const seq = ++request;
     notice.textContent = "";
     root.inert = true;
@@ -167,12 +173,20 @@
         history.pushState(null, "", "#" + data.projects[0].id);
       if (cmd.action !== "show") offset = 0;
       shortcuts.clear();
-      const page = data.keys
-        ? agents(data.keys)
-        : cmd.action === "list"
-          ? portfolio(data.projects)
-          : detail(data.projects[0]);
+      const page = ["template", "save_template"].includes(cmd.action)
+        ? template(data.body, cmd.action === "save_template")
+        : data.keys
+          ? agents(data.keys)
+          : cmd.action === "list"
+            ? portfolio(data.projects)
+            : detail(data.projects[0]);
       root.replaceChildren(page);
+      if (cmd.entry && parts()[1] === "tasks") {
+        root.inert = false;
+        const checks = root.querySelectorAll(".s-task input");
+        const match = [...checks].find((c) => c.dataset.entry === cmd.entry);
+        (match || checks[0])?.focus();
+      }
       if (["list", "create", "edit"].includes(cmd.action))
         window.scrollTo(0, 0);
     } catch (e) {
@@ -204,7 +218,9 @@
       const i = document.createElement(
         options ? "select" : multi ? "textarea" : "input",
       );
-      if (options) for (const x of options) i.add(new Option(x, x));
+      if (options)
+        for (const x of options)
+          i.add(Array.isArray(x) ? new Option(x[1], x[0]) : new Option(x, x));
       if (name === "credential") {
         i.type = "password";
         i.autocomplete = "new-password";
@@ -417,6 +433,66 @@
     if (full) grid.classList.add("s-large");
     return grid;
   }
+  function template(body, saved) {
+    const list = el("div", "s-wide");
+    function add(group = "", item = "") {
+      const field = (title, value, max) => {
+        const input = el("input", "");
+        input.required = true;
+        input.value = value;
+        input.placeholder = title;
+        input.maxLength = max;
+        input.setAttribute("aria-label", title);
+        return input;
+      };
+      const category = field("Group", group, 60),
+        task = field("Checklist item", item, 300);
+      const line = row(
+        category,
+        task,
+        btn("Remove", () => line.remove()),
+      );
+      list.append(line);
+      return category;
+    }
+    if (body) for (const line of body.split("\n")) add(...line.split("\t"));
+    const form = el(
+      "form",
+      "s-form s-template",
+      list,
+      btn("+ Add item", () => add().focus()),
+      el("button", "btn btn-primary", "Save template"),
+    );
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const lines = [...list.children].map((line) =>
+        [...line.querySelectorAll("input")].map((i) => i.value.trim()),
+      );
+      if (lines.some((pair) => pair.some((x) => !x || x.includes("\t")))) {
+        notice.textContent = "Enter a group and item without tabs.";
+        notice.scrollIntoView();
+        return;
+      }
+      if (!lines.length && !confirm("Start new projects without a checklist?"))
+        return;
+      run({
+        action: "save_template",
+        body: lines.map((pair) => pair.join("\t")).join("\n"),
+      });
+    };
+    return el(
+      "div",
+      "",
+      shortcut("p", link("← Portfolio", "")),
+      el("h1", "", "Checklist template"),
+      note(
+        "New projects get a copy. Existing projects stay unchanged. Up to 100 items.",
+      ),
+      saved ? el("p", "", "Template saved.") : "",
+      form,
+    );
+  }
+
   function portfolio(items) {
     const add = shortcut(
       "n",
@@ -437,7 +513,12 @@
       "",
       row(
         el("h1", "", "Portfolio"),
-        row(shortcut("g", link("Agents", "agents")), helpButton(), add),
+        row(
+          link("Checklist template", "template"),
+          shortcut("g", link("Agents", "agents")),
+          helpButton(),
+          add,
+        ),
       ),
       note(
         "30 days for connected services · SQL totals cover returned days · arrows compare last 7 vs previous 7 · ? shortcuts",
@@ -789,9 +870,22 @@
       out.append(sources(p));
       return out;
     }
+    const choices = [
+      ["none", "No one"],
+      ["owner", "Account owner"],
+      ...(p.assignees || []).map((a) => [a.id, a.name + " · " + a.role]),
+    ];
     const [kind, action, fields, title] =
       {
-        tasks: ["task", "task", [["body", "Task"]], "Add task"],
+        tasks: [
+          "task",
+          "task",
+          [
+            ["body", "Task"],
+            ["assignee", "Assign to", choices],
+          ],
+          "Add task",
+        ],
         checklist: [
           "process",
           "checklist",
@@ -835,6 +929,10 @@
         shortcut("n", btn("+ " + title, add)),
       ),
     );
+    if (kind === "task")
+      out.append(
+        note("Focus a checkbox · X to mark done or reopen · Delete to remove"),
+      );
     const list = box(),
       groups = new Map();
     for (const e of entries) {
@@ -871,7 +969,38 @@
           change(c.checked ? "done" : "open");
           c.checked = !c.checked;
         };
-        list.append(el("label", "s-task", c, e.body));
+        c.dataset.entry = e.id;
+        c.setAttribute("aria-keyshortcuts", "x Delete");
+        c.onkeydown = (event) => {
+          if (
+            event.isComposing ||
+            event.altKey ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.repeat ||
+            root.inert
+          )
+            return;
+          const key = event.key.toLowerCase();
+          if (key !== "delete" && key !== "x") return;
+          event.preventDefault();
+          if (key === "delete") remove.click();
+          else c.click();
+        };
+        const who = el("select", "");
+        who.setAttribute("aria-label", "Assign " + e.body);
+        for (const [value, name] of choices) who.add(new Option(name, value));
+        who.value = e.assignee;
+        who.onchange = () => {
+          run({
+            action: "assign",
+            project: id,
+            entry: e.id,
+            assignee: who.value,
+          });
+          who.value = e.assignee;
+        };
+        list.append(row(el("label", "s-task", c, e.body), row(who, remove)));
       } else if (kind === "cron") {
         list.append(
           row(

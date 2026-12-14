@@ -199,6 +199,7 @@ fn navbar(state: &AppState, page: &Page<'_>) -> Markup {
             div class="container header-inner" {
                 a class="brand" href="/" { (logo()) span { (SITE_NAME) } }
                 div class="header-actions" {
+                    @if page.user.is_some() { a class="nav-link" href="/dashboard" { "Projects" } }
                     nav class="resource-nav" aria-label="Resources" {
                         @if cfg!(feature = "docs") { a class="nav-link" href="/docs" { "Docs" } }
                         @if cfg!(feature = "blog") { a class="nav-link" href="/blog" { "Blog" } }

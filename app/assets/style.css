@@ -401,3 +401,8 @@ img.account-avatar { object-fit: cover; }
 #studio img{border-radius:50%;object-fit:cover}
 @media(max-width:940px){#studio .s-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){#studio .s-tabs,.s-large{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.s-keys{display:block}.s-keys section+section{margin-top:1.2rem}.s-large .s-metric{font-size:1.2rem}}
+#studio .s-template>div{flex-basis:100%}
+#studio .s-template input:first-child{flex:1 1 9rem}
+#studio .s-template input:nth-child(2){flex:3 1 16rem}
+#studio .s-task+.s-row select{width:auto;max-width:100%;margin:0}
+#studio .s-task:focus-within{outline:2px solid var(--accent);outline-offset:4px}
