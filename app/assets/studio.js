@@ -231,6 +231,7 @@
       i.required =
         !["external_id", "category", "domain"].includes(name) ||
         action === "cron";
+      if (name === "runner") i.required = false;
       if (extra.provider === "github") i.required = name !== "credential";
       i.maxLength =
         name === "sql"
@@ -245,7 +246,7 @@
                 ? 2048
                 : name === "category"
                   ? 60
-                  : 253;
+                  : name === "runner" ? 100 : 253;
       f.append(el("label", multi ? "s-wide" : "", title, i));
     }
     f.append(el("button", "btn btn-primary", label));
@@ -884,8 +885,9 @@
           "cron",
           "cron",
           [
+            ["body", "What does this job do?"],
+            ["runner", "Run by · agent, person or service"],
             ["category", "Schedule & timezone"],
-            ["body", "Description"],
           ],
           "Add cron",
         ],
@@ -999,20 +1001,19 @@
         };
         list.append(row(el("label", "s-task", c, e.body), row(who, remove)));
       } else if (kind === "cron") {
-        list.append(
-          row(
-            el("div", "", note(e.category), el("div", "", e.body)),
-            row(
-              btn("Edit", () =>
-                dialog(
-                  "Edit cron",
-                  form("cron", id, fields, "Save", e, { entry: e.id }),
-                ),
-              ),
-              remove,
-            ),
-          ),
-        );
+        list.classList.add("s-crons");
+        const edit = btn("Edit", () =>
+          dialog("Edit cron", form("cron", id, fields, "Save", e, {entry: e.id})));
+        edit.setAttribute("aria-label", "Edit " + e.body);
+        remove.setAttribute("aria-label", "Remove " + e.body);
+        list.append(box(
+          heading(e.body),
+          el("dl", "",
+            el("dt", "", "Run by"),
+            el("dd", e.runner ? "" : "s-missing", e.runner || "Not specified"),
+            el("dt", "", "Schedule"), el("dd", "", el("code", "", e.category))),
+          row(note("Last edited by " + (e.actor || "Unknown")), row(edit, remove)),
+        ));
       } else
         list.append(
           el(

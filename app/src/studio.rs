@@ -22,6 +22,8 @@ pub struct Command {
     image: Option<String>,
     body: Option<String>,
     category: Option<String>,
+    /// Person, agent or service executing a cron. Omit on edit to preserve; empty clears.
+    runner: Option<String>,
     /// none, owner or an agent UUID for task/assign
     assignee: Option<String>,
     status: Option<String>,
@@ -45,6 +47,7 @@ pub fn tool() -> Value {
         "image",
         "body",
         "category",
+        "runner",
         "assignee",
         "status",
         "provider",
@@ -56,6 +59,7 @@ pub fn tool() -> Value {
     for (key, hint) in [
         ("project", "Use projects[].id from list, not the name or domain."),
         ("entry", "Use projects[0].entries[].id from show. Check kind before modifying."),
+        ("runner", "Cron executor, not the editor. Max 100 bytes. Empty clears."),
         ("assignee", "none, owner, or projects[0].assignees[].id from show."),
         ("category", "Group or topic; required schedule and timezone for cron. Max 60 bytes."),
         ("body", "Task/checklist/cron/profile: 300 bytes. Log: 4000 bytes. Template: TSV."),
@@ -78,7 +82,7 @@ pub fn tool() -> Value {
         "Include project except for list, create, agents, agent, template and save_template. ",
         "create/edit: name and optional domain. task: body, optional assignee. assign: entry and assignee. ",
         "set: entry and status. remove: entry (task/checklist/cron only). checklist/log: body and optional category. ",
-        "cron: category and body, entry to update; inventory only. template reads defaults; save_template replaces ",
+        "cron: category and body, optional runner, entry to update; inventory only. template reads defaults; save_template replaces ",
         "them with body (group TAB item per line; empty disables). agents reads your key profile; agent updates it ",
         "with name, role, body and HTTPS image. refresh/disconnect: provider. query: provider postgres and sql ",
         "(day plus numeric columns for graphs). connect: provider, credential, external_id (project ID, optional ",
@@ -266,6 +270,16 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
             _ if provider_action => (),
             _ => return Err(invalid()),
         }
+        if let Some(runner) = c.runner.as_deref() {
+            if c.action != "cron" {
+                return Err(invalid());
+            }
+            let value = if runner.trim().is_empty() { None } else { Some(field(Some(runner), 100)?) };
+            // The owned cron was inserted or locked by our update in this transaction.
+            sqlx::query!("UPDATE entries SET runner=$1 WHERE id=$2 AND kind='cron'", value, entry.ok_or_else(invalid)?)
+                .execute(&mut *tx)
+                .await?;
+        }
         if c.action == "assign" || (c.action == "task" && c.assignee.is_some()) {
             let target = c.assignee.as_deref().ok_or_else(invalid)?;
             let agent = match target {
@@ -326,9 +340,9 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
  FROM agents a JOIN api_keys k ON k.id=a.key_id WHERE k.user_id=$1) END,
  'entries',CASE WHEN $2::uuid IS NOT NULL THEN
  (SELECT jsonb_agg(x ORDER BY x.created DESC) FROM
- (SELECT id,kind,category,body,status,created,actor,
+ (SELECT id,kind,category,body,status,created,actor,runner,
  CASE WHEN assigned_owner THEN 'owner' ELSE coalesce(assigned_agent::text,'none') END AS assignee FROM entries WHERE project_id=p.id AND kind!='log'
- UNION ALL (SELECT id,kind,category,body,status,created,actor,
+ UNION ALL (SELECT id,kind,category,body,status,created,actor,runner,
  CASE WHEN assigned_owner THEN 'owner' ELSE coalesce(assigned_agent::text,'none') END AS assignee FROM entries WHERE project_id=p.id AND kind='log' ORDER BY created DESC LIMIT 20 OFFSET $3)) x) END,
  'sources',(SELECT jsonb_object_agg(provider,jsonb_build_object('id',external_id,'sql',CASE WHEN $2::uuid IS NOT NULL THEN statement END,'snapshot',snapshot,'synced',synced)) FROM connections WHERE project_id=p.id)
  )::text as "doc!" FROM projects p LEFT JOIN entries e ON e.project_id=p.id AND e.kind!='log'

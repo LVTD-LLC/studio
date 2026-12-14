@@ -407,7 +407,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(22), "expected migrations 0001..0022");
+    assert_eq!(latest, Some(23), "expected migrations 0001..0023");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -2934,9 +2934,15 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     assert_eq!(send(&app, post_cmd(&a, remove)).await.0, StatusCode::OK);
     let entry = &p["entries"][0]["id"];
     assert_eq!(
-        send(&app, post_cmd(&a, json!({"action":"cron","project":id,"category":"0 4 * * * UTC","body":"Sync"})))
-            .await
-            .0,
+        send(
+            &app,
+            post_cmd(
+                &a,
+                json!({"action":"cron","project":id,"category":"0 4 * * * UTC","body":"Sync","runner":"GitHub Actions"})
+            )
+        )
+        .await
+        .0,
         StatusCode::OK
     );
     assert_eq!(
@@ -2961,6 +2967,7 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     let p = &json_of(&raw)["projects"][0];
     assert_eq!(p["crons"], 1);
     assert_eq!(p["logs"], 1);
+    assert!(p["entries"].as_array().unwrap().iter().any(|e| e["runner"] == "GitHub Actions"));
     let cron = &p["entries"].as_array().unwrap().iter().find(|e| e["kind"] == "cron").unwrap()["id"];
     let (_, _, updated) = send(
         &app,
@@ -2968,6 +2975,13 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     )
     .await;
     assert_eq!(json_of(&updated)["projects"][0]["crons"], 1);
+    assert!(
+        json_of(&updated)["projects"][0]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["runner"] == "GitHub Actions" && e["body"] == "Stats")
+    );
     let (_, _, removed) = send(&app, post_cmd(&a, json!({"action":"remove","project":id,"entry":entry}))).await;
     assert_eq!(json_of(&removed)["projects"][0]["total"], 32);
     assert_eq!(
