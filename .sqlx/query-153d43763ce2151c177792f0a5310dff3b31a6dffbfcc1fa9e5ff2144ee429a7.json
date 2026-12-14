@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM connections WHERE project_id=$1 AND provider='github' AND lower(external_id)<>lower($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "153d43763ce2151c177792f0a5310dff3b31a6dffbfcc1fa9e5ff2144ee429a7"
+}

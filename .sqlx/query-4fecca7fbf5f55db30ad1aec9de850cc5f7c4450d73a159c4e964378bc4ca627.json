@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO connections(project_id,provider,external_id,credential,refresh_due)\n        SELECT id,'github',$3,pgp_sym_encrypt($4,$5),\n        (date_trunc('day',now() AT TIME ZONE 'UTC' - interval '4 hours') + interval '28 hours') AT TIME ZONE 'UTC'\n        FROM projects WHERE id=$1 AND owner_id=$2\n        ON CONFLICT(project_id,provider) DO UPDATE SET credential=excluded.credential,\n        external_id=excluded.external_id,refresh_due=excluded.refresh_due,revision=gen_random_uuid()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4fecca7fbf5f55db30ad1aec9de850cc5f7c4450d73a159c4e964378bc4ca627"
+}

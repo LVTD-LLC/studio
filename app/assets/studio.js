@@ -254,7 +254,7 @@
       const v = Object.fromEntries(new FormData(f));
       if (!v.category) delete v.category;
       if (
-        action === "connect" &&
+        ["connect", "connect_app"].includes(action) &&
         values.sources?.[v.provider || extra.provider] &&
         !confirm("Replace this connection?")
       )
@@ -697,6 +697,40 @@
     filter();
     return out;
   }
+  function githubPicker(p) {
+    const picker = el("div", "");
+    const load = btn("Choose from GitHub App", async () => {
+      load.disabled = true;
+      status.textContent = "Loading repositories…";
+      try {
+        const response = await fetch("/dashboard/studio", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "github_repos" }),
+          cache: "no-store",
+        });
+        if (!response.ok) throw Error();
+        const { repositories } = await response.json();
+        if (!repositories.length) {
+          status.textContent = "No repositories available. Check the GitHub App installation.";
+          return;
+        }
+        picker.replaceChildren(form(
+          "connect_app", p.id,
+          [["external_id", "Installed repositories", [["", "Choose a repository…"], ...repositories]]],
+          "Connect via GitHub App", p, { provider: "github" },
+        ));
+      } catch {
+        status.textContent = "GitHub App unavailable. Check installation access or connect manually.";
+      } finally {
+        load.disabled = false;
+      }
+    });
+    const status = note("");
+    status.setAttribute("role", "status");
+    picker.append(load, status);
+    return picker;
+  }
   function sources(p) {
     const names = {
       "posthog-us": "PostHog · US", "posthog-eu": "PostHog · EU",
@@ -709,7 +743,7 @@
       const stamp = el("time", "", s.synced ? "Last sync · " + date(s.synced) : "Pending first sync");
       if (s.synced) stamp.dateTime = s.synced;
       const card = box(
-        row(el("strong", "", names[provider] || provider), stamp),
+        row(el("strong", "", s.snapshot?.mode === "app" ? "GitHub App" : names[provider] || provider), stamp),
         row(
           s.snapshot?.mode === "push" ? note("Published by GitHub Actions") : btn("Refresh", () =>
             run({ action: "refresh", project: p.id, provider }),
@@ -735,8 +769,9 @@
       heading("Add or replace a connection"),
       fold("GitHub",
         note(
-          "Merged pull requests and default-branch commits · daily at 04:00 UTC. For private repositories use a fine-grained token with read-only Contents and Pull requests.",
+          "Merged pull requests and default-branch commits · daily at 04:00 UTC. Choose an installed repository or enter a URL manually.",
         ),
+        githubPicker(p),
         form(
           "connect",
           p.id,

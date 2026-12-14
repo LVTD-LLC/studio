@@ -42,11 +42,17 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
         if sqlx::query!("UPDATE connections SET statement=$1,snapshot=$2::text::jsonb,synced=now(),revision=gen_random_uuid() WHERE project_id=$3 AND provider='postgres' AND revision=$4",sql,result.to_string(),p,r.revision).execute(db).await?.rows_affected()==0{return Err(missing())}
         return Ok(());
     }
+    if c.action == "connect_app" {
+        if provider != "github" || c.credential.is_some() {
+            return Err(invalid());
+        }
+        return github::sync(db, owner, p, field(c.external_id.as_deref(), 200)?, github::APP, &key, None).await;
+    }
     if c.action == "connect" {
         if provider == "github" {
             let repo = field(c.external_id.as_deref(), 200)?;
             let token = c.credential.as_deref().unwrap_or("").trim();
-            if token.len() > 1024 || token.chars().any(char::is_control) {
+            if token == github::APP || token.len() > 1024 || token.chars().any(char::is_control) {
                 return Err(invalid());
             }
             return github::sync(db, owner, p, repo, token, &key, None).await;
