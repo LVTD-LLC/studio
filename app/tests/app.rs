@@ -415,7 +415,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(24), "expected migrations 0001..0024");
+    assert_eq!(latest, Some(25), "expected migrations 0001..0025");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -3077,6 +3077,12 @@ async fn studio_services(pool: PgPool) {
     let service = &json_of(&raw)["services"][0];
     assert_eq!(service["amount_cents"], 12000);
     save["entry"] = service["entry"].clone();
+    for billing in ["estimate", "sponsored"] {
+        save["billing"] = json!(billing);
+        let (status, _, body) = send(&app, cmd(&a, save.clone())).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json_of(&body)["services"][0]["billing"], billing);
+    }
     let (_, _, raw) = send(&app, cmd(&b, json!({"action":"services"}))).await;
     assert_eq!(json_of(&raw)["services"], json!([]));
     assert_eq!(send(&app, cmd(&b, save.clone())).await.0, StatusCode::NOT_FOUND);

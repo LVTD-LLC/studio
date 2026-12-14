@@ -703,14 +703,30 @@
   }
 
   const periods = { unknown: "Unknown", free: "Free", monthly: "Monthly",
-    annual: "Annual", usage: "Usage", once: "One-time" };
+    annual: "Annual", estimate: "Est. / month", sponsored: "Sponsored / month",
+    usage: "Usage", once: "One-time" };
   function services(items) {
     shortcuts.set("p", () => go(""));
     const add = shortcut("n", btn("Add service", () => serviceEditor()));
-    const totals = new Map();
     const money = (currency, cents) => currency + " " +
       (cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const grid = el("div", "s-grid s-directory");
+    function costs(entries) {
+      const byCurrency = new Map();
+      for (const s of entries) {
+        if (!["monthly", "annual", "estimate"].includes(s.billing)) continue;
+        const total = byCurrency.get(s.currency) || { fixed: 0, variable: 0 };
+        if (s.billing === "estimate") total.variable += s.amount_cents;
+        else total.fixed += s.amount_cents * (s.billing === "annual" ? 1 : 12);
+        byCurrency.set(s.currency, total);
+      }
+      return [...byCurrency].sort(([a], [b]) => a.localeCompare(b));
+    }
+    const grid = el("div", "s-services");
+    const group = el("select", "");
+    group.setAttribute("aria-label", "Group services by");
+    group.add(new Option("Group by category", "category"));
+    group.add(new Option("Group by billing", "billing"));
+    group.add(new Option("No grouping", "none"));
     const search = el("input", "");
     search.type = "search";
     search.placeholder = "Find a service or category";
@@ -719,10 +735,7 @@
     filter.setAttribute("aria-label", "Filter billing");
     filter.add(new Option("All billing types", ""));
     for (const [key, title] of Object.entries(periods)) filter.add(new Option(title, key));
-    const cards = items.map(s => {
-      if (["annual", "monthly"].includes(s.billing))
-        totals.set(s.currency, (totals.get(s.currency) || 0) +
-          s.amount_cents * (s.billing === "annual" ? 1 : 12));
+    const cards = new Map(items.map(s => {
       const logo = el("span", "s-avatar s-logo", s.name[0]);
       if (s.image) {
         const img = el("img", "");
@@ -736,29 +749,49 @@
         money(s.currency, s.amount_cents) + " · " + periods[s.billing];
       const edit = btn("Edit", () => serviceEditor(s));
       edit.setAttribute("aria-label", "Edit " + s.name);
-      return box(el("div", "s-identity", logo, el("div", "", heading(s.name), note(s.category))),
-        el("p", "", s.body), row(el("div", "", el("strong", "", price), el("div", "", note(s.basis))), edit));
-    });
+      return [s, box(el("div", "s-identity", logo, el("div", "", heading(s.name), note(s.category))),
+        el("p", "", s.body), row(el("div", "", el("strong", "", price), el("div", "", note(s.basis))), edit))];
+    }));
     function draw() {
       const term = search.value.trim().toLowerCase();
-      const matches = cards.filter((_, i) => {
-        const s = items[i];
-        return (!filter.value || filter.value === s.billing) &&
-          [s.name, s.category, s.body, s.basis].join(" ").toLowerCase().includes(term);
-      });
-      grid.replaceChildren(...matches);
-      if (!matches.length) grid.append(note(items.length ? "No matching services." : "Add your first service to track its purpose and cost."));
+      const groups = new Map();
+      for (const s of items) {
+        if (filter.value && filter.value !== s.billing) continue;
+        if (![s.name, s.category, s.body, s.basis].join(" ").toLowerCase().includes(term)) continue;
+        const label = group.value === "category" ? s.category || "Uncategorized" :
+          group.value === "billing" ? periods[s.billing] : "";
+        const key = label.toLowerCase();
+        if (!groups.has(key)) groups.set(key, { label, entries: [] });
+        groups.get(key).entries.push(s);
+      }
+      grid.replaceChildren();
+      for (const { label, entries } of [...groups.values()].sort((a, b) => a.label.localeCompare(b.label))) {
+        const section = el("section", "s-service-group");
+        if (label) {
+          const totals = costs(entries).map(([currency, t]) =>
+            (t.variable ? "≈ " : "") + money(currency, t.fixed / 12 + t.variable) + " / month");
+          section.append(row(el("h2", "", label, note(String(entries.length))), note(totals.join(" · "))));
+        }
+        section.append(el("div", "s-grid s-directory", ...entries.map(s => cards.get(s))));
+        grid.append(section);
+      }
+      if (!groups.size) grid.append(note(items.length ? "No matching services." : "Add your first service to track its purpose and cost."));
     }
-    filter.onchange = search.oninput = draw;
+    group.onchange = filter.onchange = search.oninput = draw;
     draw();
-    const summary = box(note("Known recurring costs · all services"));
-    for (const [currency, yearly] of totals)
-      summary.append(row(heading(money(currency, yearly / 12) + " / month"), note(money(currency, yearly) + " / year")));
-    if (!totals.size) summary.append(heading("No fixed costs recorded"));
-    summary.append(note(items.length + " services · " +
-      items.filter(s => s.billing === "unknown").length + " unknown · excludes usage and one-time fees"));
+    const summary = box(note("Monthly budget · all services"));
+    const totals = costs(items);
+    for (const [currency, { fixed, variable }] of totals) {
+      const annual = fixed + variable * 12;
+      summary.append(row(heading((variable ? "≈ " : "") + money(currency, annual / 12) + " / month"),
+        note(money(currency, annual) + " / year")));
+      if (variable) summary.append(note(money(currency, fixed / 12) + " fixed + " + money(currency, variable) + " estimated per month"));
+    }
+    if (!totals.length) summary.append(heading("No monthly costs recorded"));
+    summary.append(el("div", "", note(items.length + " services · " +
+      items.filter(s => s.billing === "unknown").length + " unknown · excludes sponsored, metered and one-time charges")));
     return el("div", "", row(el("h1", "", "Services"), add), summary,
-      row(search, el("div", "", filter)), grid);
+      row(search, row(el("div", "", group), el("div", "", filter))), grid);
   }
 
   function agents(keys) {
