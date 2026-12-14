@@ -743,3 +743,18 @@ prepared once at startup, with scripts and navigation omitted.
 curl -sS -L -i -H 'Accept: text/markdown' http://localhost:3000/
 curl -sS -L -i -H 'Accept: text/html' http://localhost:3000/
 ```
+
+### Services
+
+Open **Services** (V) on the dashboard. Each account starts empty. The Studio MCP tool and
+POST /api/v1/studio accept the same commands, without a project ID:
+
+- `{"action":"services"}` lists the account's directory.
+- `{"action":"save_service","name":"Example","category":"Hosting","body":"Web apps","billing":"annual","currency":"EUR","amount_cents":12000,"basis":"Standard plan"}`
+  creates a service. Include `entry` from the list for full replacement. Optional `image` is an HTTPS logo URL loaded directly by viewers’ browsers; use trusted public assets.
+- `remove_service` with `entry` removes the record, not the vendor subscription.
+
+Amounts use hundredths of the currency (default USD). Monthly and annual prices count toward
+recurring totals, grouped by currency without conversion. Use `usage` with optional amount
+and unit in `basis`, or `once` for one-time costs. Omit amounts for `unknown` (default) or
+`free`. Never store secrets. All agents on the account can read and manage services.

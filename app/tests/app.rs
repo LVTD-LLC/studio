@@ -3054,3 +3054,32 @@ async fn closed_registration(pool: PgPool) {
         assert_eq!(send(&router, form(path, "", None)).await.0, StatusCode::NOT_FOUND);
     }
 }
+#[cfg(feature = "api")]
+#[sqlx::test(migrations = "../migrations")]
+async fn studio_services(pool: PgPool) {
+    use serde_json::json;
+    let (_, a) = settings_user(&pool, "a@example.com").await;
+    let (_, b) = settings_user(&pool, "b@example.com").await;
+    let app = app(pool);
+    let cmd = |cookie: &str, v| json_post("/dashboard/studio", &v, Some(cookie));
+    let mut save =
+        json!({"action":"save_service","name":"Example","billing":"annual","amount_cents":12000,"currency":"EUR"});
+    let (status, _, raw) = send(&app, cmd(&a, save.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{raw}");
+    let service = &json_of(&raw)["services"][0];
+    assert_eq!(service["amount_cents"], 12000);
+    save["entry"] = service["entry"].clone();
+    let (_, _, raw) = send(&app, cmd(&b, json!({"action":"services"}))).await;
+    assert_eq!(json_of(&raw)["services"], json!([]));
+    assert_eq!(send(&app, cmd(&b, save.clone())).await.0, StatusCode::NOT_FOUND);
+    let remove = json!({"action":"remove_service","entry":save["entry"]});
+    assert_eq!(send(&app, cmd(&b, remove.clone())).await.0, StatusCode::NOT_FOUND);
+    save["amount_cents"] = json!(-1);
+    assert_eq!(send(&app, cmd(&a, save.clone())).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    save["amount_cents"] = json!(null);
+    save["billing"] = json!("unknown");
+    let (_, _, raw) = send(&app, cmd(&a, save)).await;
+    assert!(json_of(&raw)["services"][0]["amount_cents"].is_null());
+    let (_, _, raw) = send(&app, cmd(&a, remove)).await;
+    assert_eq!(json_of(&raw)["services"], json!([]));
+}
