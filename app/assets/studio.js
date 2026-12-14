@@ -642,60 +642,59 @@
     return out;
   }
   function agents(keys) {
-    const settings = link("Create or revoke a key in Settings ↗", "");
+    const settings = link("Manage API keys ↗", "");
     settings.href = "/settings";
-    const out = el(
-      "div",
-      "",
-      shortcut("p", link("← Portfolio", "")),
-      el("h1", "", "Agents"),
-      settings,
-      el(
-        "p",
-        "",
-        "Assign one identity per API key. Revoking the key retires its profile. Past actions retain the original name and key ID.",
-      ),
+    const grid = el("div", "s-grid s-directory");
+    const search = el("input", "");
+    search.type = "search";
+    search.placeholder = "Find by name, role or key";
+    search.setAttribute("aria-label", "Find agents");
+    const count = note("");
+    count.setAttribute("aria-live", "polite");
+    const out = el("div", "",
+      row(el("h1", "", "Agents"), settings),
+      row(search, count), grid,
+      fold("How agent identity works", el("p", "",
+        "Create a key in Settings, then set up its profile here. Revoking a key retires the profile without changing past activity.")),
     );
-    for (const k of keys) {
-      const img = el("img", "");
-      img.width = img.height = 48;
-      img.referrerPolicy = "no-referrer";
-      img.alt = "";
-      if (k.image) img.src = k.image;
-      const f = form(
-        "agent",
-        undefined,
-        [
-          ["name", "Name"],
-          ["role", "Role"],
-          ["body", "Description"],
-          ["image", "Image · HTTPS URL"],
-        ],
-        "Save profile",
-        k,
-        { entry: k.entry },
-      );
-      const edit = btn(k.name ? "Edit profile" : "Set up agent", () =>
-        dialog(k.name ? "Edit agent" : "Set up agent", f),
-      );
-      out.append(
-        box(
-          row(
-            row(
-              k.image ? img : "",
-              el(
-                "div",
-                "",
-                heading(k.name || k.label),
-                note([k.role, k.label, k.prefix].filter(Boolean).join(" · ")),
-              ),
-            ),
-            edit,
-          ),
-          k.body ? el("p", "", k.body) : "",
-        ),
-      );
+    shortcuts.set("p", () => go(""));
+    const cards = [];
+    function filter() {
+      const term = search.value.toLowerCase().trim();
+      const matches = cards.filter(({ text }) => text.includes(term));
+      grid.replaceChildren(...matches.map(({ card }) => card));
+      count.textContent = matches.length + " of " + keys.length + " keys · " +
+        keys.filter(k => !k.name).length + " need setup";
+      if (!matches.length) grid.append(note(keys.length ? "No matching agents." : "Create an API key in Settings to add your first agent."));
     }
+    search.oninput = filter;
+    for (const k of keys) {
+      const name = k.name || k.label;
+      const avatar = el("span", "s-avatar", name.slice(0, 1).toUpperCase());
+      if (k.image) {
+        const img = el("img", "");
+        img.width = img.height = 52;
+        img.referrerPolicy = "no-referrer";
+        img.alt = "";
+        img.src = k.image;
+        avatar.replaceChildren(img);
+        img.onerror = () => avatar.replaceChildren(name.slice(0, 1).toUpperCase());
+      }
+      const edit = btn(k.name ? "Edit profile" : "Set up agent", () =>
+        dialog(k.name ? "Edit " + name : "Set up agent",
+          form("agent", undefined, [
+            ["name", "Name"], ["role", "Role"], ["body", "Description"], ["image", "Image · HTTPS URL"],
+          ], "Save profile", k, { entry: k.entry })),
+      );
+      edit.setAttribute("aria-label", edit.textContent + " · " + name);
+      const card = box(
+        el("div", "s-identity", avatar, el("div", "", heading(name), note(k.role || "Needs setup"))),
+        el("p", "", k.body || "Add a name, role and photo to identify this key in project activity."),
+        row(note([k.label, k.prefix].filter(Boolean).join(" · ")), edit),
+      );
+      cards.push({card, text: [name, k.role, k.label, k.prefix, k.body].join(" ").toLowerCase()});
+    }
+    filter();
     return out;
   }
   function sources(p) {
