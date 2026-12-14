@@ -607,7 +607,7 @@
       const card = box(
         row(heading(provider), note(s.synced ? date(s.synced) : "Pending")),
         row(
-          btn("Refresh", () =>
+          s.snapshot?.mode === "push" ? note("Published by GitHub Actions") : btn("Refresh", () =>
             run({ action: "refresh", project: p.id, provider }),
           ),
           btn("Disconnect", () => {

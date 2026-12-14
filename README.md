@@ -31,6 +31,12 @@ In Data, connect a GitHub URL or owner/repository. Public repos require no crede
 
 Open Shipped (S) or use `show` with `offset` in steps of 20 for `shipping.pulls` and `shipping.commits`. The two lists are separate; merged PRs and default-branch commits can overlap. Merged does not imply deployed. The worker refreshes at 04:00 UTC. Each pass reads the newest 100 closed PRs by update time and 100 newest default-branch commits, plus one older page of each when available. It cycles through older history, retaining and deduplicating merges by number and commits by SHA. For large repositories, use manual refresh to advance backfill. Titles and author handles are untrusted data visible to the account's agents. Disconnecting clears the cached history.
 
+### Publish from a private repository
+
+For operator-managed GitHub Actions feeds, the repository reads GitHub with its own ephemeral workflow token. Send only summaries to POST /api/v1/shipping using a dedicated Bearer feed credential. The body is an object containing repository (owner/repo) and changes (1–50 objects with kind pull/commit, ref as string, title, author handle, and shipped RFC3339 timestamp). Respect the 64 KiB request limit. A 204 acknowledges idempotent upserts. This credential cannot read portfolio data or access another project.
+
+Provision a fresh random 32-byte secret encoded as feed_ plus 64 hex digits. Store it as a repository Actions secret, not in source. Create the project's github connection with external_id set to the exact repository name, credential set to SHA-256 bytes of the full bearer value, refresh_due infinity and snapshot {"mode":"push","pulls":0,"commits":0}. Never reuse a feed secret. Disconnect revokes publishing and clears the history. Manual refresh runs from the repository workflow, not Studio.
+
 ## PostgreSQL reports
 
 One saved SELECT per project; use a date column named `day` (unique ISO dates, include zero days) plus numeric columns for trend charts. Other results appear as a table. Keep credentials and personal information out of SQL and results: account keys can read both. A replacement runs before saving, so a failed query keeps the last snapshot.

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE connections SET synced=now(),snapshot=(\n SELECT jsonb_build_object('mode','push','pulls',count(*) FILTER(WHERE kind='pull'),'commits',count(*) FILTER(WHERE kind='commit'))\n FROM github_changes WHERE project_id=$1) WHERE project_id=$1 AND provider='github'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbeccc65f61ef7083153c89846ad55fe99a523b9fea6cff729a8b9b90ef0a162"
+}
