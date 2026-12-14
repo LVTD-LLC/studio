@@ -797,14 +797,14 @@
       for (const [category, items] of [...Object.entries(Object.groupBy(entries, e => e.category))].reverse()) {
         const visible = items.filter(e => filter === "all" || e.status === filter);
         if (!visible.length) continue;
-        const key = id + "/" + category;
+        const key = id + "/" + filter + "/" + category;
         const group = fold(category);
         const done = items.filter(e => e.status === "done").length;
         const total = items.filter(e => e.status !== "na").length;
         group.firstChild.append(note(total ? done + " / " + total : "N/A"));
-        group.open = !closedGroups.has(key) || filter !== "all";
+        group.open = !closedGroups.has(key);
         group.ontoggle = () => {
-          if (filter !== "all" || !group.isConnected) return;
+          if (!group.isConnected) return;
           if (group.open) closedGroups.delete(key);
           else closedGroups.add(key);
         };
@@ -836,7 +836,7 @@
     draw(checkFilters.get(id) || "all");
     return el("div", "s-checklist",
       box(row(heading(applicable ? count("done") + " of " + applicable + " in place" : "No applicable items"),
-        note(count("blocked") + " blocked · " + count("na") + " excluded")), progress, filters),
+        note(count("blocked") + " blocked · " + count("na") + " excluded")), applicable ? progress : "", filters),
       groups);
   }
   function detail(p) {

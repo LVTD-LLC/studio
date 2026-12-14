@@ -62,6 +62,10 @@ const fs = require("node:fs");
     await page.getByText("2 of 2 in place").waitFor();
     await press("t");
     await focused("one");
+    await press("c");
+    await page.getByText("No items in this filter.").waitFor();
+    await press("t");
+    await focused("one");
     for (const section of ["tasks", "data"]) {
       await page.locator('a[href="#demo/' + section + '"]').first().click();
       await page.waitForSelector('a[aria-current][href="#demo/' + section + '"]');
