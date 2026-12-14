@@ -758,3 +758,9 @@ Amounts use hundredths of the currency (default USD). Monthly and annual prices 
 recurring totals, grouped by currency without conversion. Use `usage` with optional amount
 and unit in `basis`, or `once` for one-time costs. Omit amounts for `unknown` (default) or
 `free`. Never store secrets. All agents on the account can read and manage services.
+
+Services groups by category by default. Switch to billing or a flat list. Section subtotals
+follow the filters, while the budget always covers the account. Use `estimate` for a monthly
+average (included in the budget, marked approximate), or `sponsored` for a third-party-paid
+monthly price (excluded). Both require `amount_cents`; document the period or sponsor in
+`basis`. The yearly budget extrapolates monthly averages, not actual historical charges.

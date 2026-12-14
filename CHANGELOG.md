@@ -1,3 +1,6 @@
+# 2026-12-14 — Service categories and budget
+- Group services by category or billing with subtotals. Track estimated monthly spend separately from fixed costs and sponsored plans.
+
 # 2026-12-14 — Studio identity
 - Added the Studio mark, touch icon, homepage social preview and a downloadable media kit on About.
 
