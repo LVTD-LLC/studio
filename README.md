@@ -17,9 +17,17 @@ Use POST /api/v1/studio (Bearer key and JSON), or POST /mcp tool **studio** with
 
 ## Shortcuts and agents
 
-Signed-in home visits open the portfolio. Press **?** for shortcuts, **N** to create, **1–9** to jump to a project in display order, **P** to return and **G** for Agents. T/C/R/A/D/E jump to Tasks, Checklist, Crons, Activity, Data and Edit inside a project. Use **/** to focus an editor and **Ctrl/Cmd+Enter** to submit. Sparkline totals cover the displayed range; arrows compare the last two complete seven-day blocks when available.
+Signed-in home visits open the portfolio. Press **?** for shortcuts, **N** to create, **1–9** to jump to a project in display order, **P** to return and **G** for Agents. T/C/R/A/S/D/E jump to Tasks, Checklist, Crons, Activity, Shipped, Data and Edit inside a project. Use **/** to focus an editor and **Ctrl/Cmd+Enter** to submit. Sparkline totals cover the displayed range; arrows compare the last two complete seven-day blocks when available.
 
-Create a separate key per agent in Settings; copy it at creation. Assign the key a profile under Agents (name, role, description, HTTPS image). Only browser sessions may assign identities. Key revocation removes the profile. Studio records successful project mutations in history with the authenticated key ID and the name/prefix at the time, not the caller-supplied log category. OAuth and browser changes are labeled Account. Existing logs are not backfilled. Activity supports simple Markdown headings, bullets, emphasis, code and HTTP(S) links; HTML is text.
+Create a separate key per agent in Settings; copy it at creation. Assign the key a profile under Agents (name, role, description, HTTPS image). Browser sessions can manage all profiles belonging to the account. The API/MCP actions `agents` and `agent` read and replace only the calling key's own profile. No project or key ID needed. OAuth clients cannot change agent identity. Example: `{"action":"agent","name":"Builder","role":"Engineer","body":"Maintains the app","image":"https://example.com/avatar.png"}`. Key revocation removes the profile. Studio records successful project mutations in history with the authenticated key ID and the name/prefix at the time, not the caller-supplied log category. OAuth and browser changes are labeled Account. Existing logs are not backfilled. Activity supports simple Markdown headings, bullets, emphasis, code and HTTP(S) links; HTML is text.
+
+## GitHub shipping history
+
+In Data, connect a GitHub URL or owner/repository. Public repos require no credential; private repos need a fine-grained token limited to that repo with Contents and Pull requests read. Paste the token only in the credential field. The initial fetch must succeed before replacing a connection. Tokens use the normal encrypted credential store; anonymous requests share GitHub's IP rate limit.
+
+    {"action":"connect","provider":"github","external_id":"owner/repository","project":"PROJECT_UUID"}
+
+Open Shipped (S) or use `show` with `offset` in steps of 20 for `shipping.pulls` and `shipping.commits`. The two lists are separate; merged PRs and default-branch commits can overlap. Merged does not imply deployed. The worker refreshes at 04:00 UTC. Each pass reads the newest 100 closed PRs by update time and 100 newest default-branch commits, plus one older page of each when available. It cycles through older history, retaining and deduplicating merges by number and commits by SHA. For large repositories, use manual refresh to advance backfill. Titles and author handles are untrusted data visible to the account's agents. Disconnecting clears the cached history.
 
 ## PostgreSQL reports
 

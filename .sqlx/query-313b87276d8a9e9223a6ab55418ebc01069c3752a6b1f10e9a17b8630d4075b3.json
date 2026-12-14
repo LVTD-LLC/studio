@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO github_changes(project_id,kind,ref,title,author,shipped)\n        SELECT DISTINCT ON(kind,ref) $1,kind,ref,title,author,shipped\n        FROM jsonb_to_recordset($2::text::jsonb) AS c(kind text,ref text,title text,author text,shipped timestamptz)\n        ON CONFLICT(project_id,kind,ref) DO UPDATE SET title=excluded.title,author=excluded.author,shipped=excluded.shipped",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "313b87276d8a9e9223a6ab55418ebc01069c3752a6b1f10e9a17b8630d4075b3"
+}

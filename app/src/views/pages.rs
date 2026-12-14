@@ -1,8 +1,6 @@
 #[cfg(feature = "auth")]
 use app_auth::User;
 use maud::{Markup, html};
-#[cfg(feature = "auth")]
-use time::macros::format_description;
 
 /// Placeholder homepage. Replace the copy, keep the shape: one idea per
 /// screen, headlines in plain words (AGENTS.md, "Landing page").
@@ -30,25 +28,12 @@ fn contact_button() -> Markup {
 
 #[cfg(feature = "auth")]
 pub fn dashboard(user: &User, state: &crate::AppState) -> Markup {
-    let billing_enabled = cfg!(feature = "stripe");
-    let joined = user.created_at.format(format_description!("[day] [month repr:long] [year]")).unwrap_or_default();
     html! {
         @if cfg!(feature="api"){
             section id="studio" { h1 {"Dashboard"} p {"Loading projects…"} }
             script defer src=(state.asset_url("studio.js")) {}
         }
-        details class="page" {
-            summary {"Account · " (user.email)}
-            @if billing_enabled { a class="btn" href="/billing" { "Billing" } }
-            p class="lede" { "You're signed in as " strong { (user.email) } "." }
-            div class="panel" {
-                dl {
-                    dt { "Email" } dd { (user.email) }
-                    dt { "Member since" } dd { (joined) }
-                    dt { "User ID" } dd { code { (user.id) } }
-                }
-            }
-        }
+        @else {h1 {"Dashboard"} p {(user.email)}}
     }
 }
 

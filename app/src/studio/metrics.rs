@@ -1,3 +1,4 @@
+mod github;
 mod postgres;
 use super::*;
 use app_core::Pool;
@@ -20,7 +21,7 @@ fn unavailable() -> ApiError {
 }
 pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Result<(), ApiError> {
     let provider = field(c.provider.as_deref(), 20)?;
-    if !matches!(provider, "posthog-us" | "posthog-eu" | "openseo" | "stripe" | "postgres") {
+    if !matches!(provider, "posthog-us" | "posthog-eu" | "openseo" | "stripe" | "postgres" | "github") {
         return Err(invalid());
     }
     if c.action == "disconnect" {
@@ -42,6 +43,14 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
         return Ok(());
     }
     if c.action == "connect" {
+        if provider == "github" {
+            let repo = field(c.external_id.as_deref(), 200)?;
+            let token = c.credential.as_deref().unwrap_or("").trim();
+            if token.len() > 1024 || token.chars().any(char::is_control) {
+                return Err(invalid());
+            }
+            return github::sync(db, owner, p, repo, token, &key, None).await;
+        }
         let token = field(c.credential.as_deref(), 1024)?;
         let ext = c.external_id.as_deref().unwrap_or("").trim();
         if ext.len() > 100
@@ -104,6 +113,9 @@ async fn refresh(
     else {
         return if expected.is_some() { Ok(()) } else { Err(missing()) };
     };
+    if provider == "github" {
+        return github::sync(db, owner, p, &row.external_id, &row.token, key, Some(row.revision)).await;
+    }
     let data = if provider == "postgres" {
         postgres::report(db, owner, p, &row.external_id, &row.token, row.statement.as_deref().ok_or_else(invalid)?)
             .await?

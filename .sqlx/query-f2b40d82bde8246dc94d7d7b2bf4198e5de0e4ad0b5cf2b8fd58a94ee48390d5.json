@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce((snapshot->>'next_pull')::int,2) AS \"pull!\",\n        coalesce((snapshot->>'next_commit')::int,2) AS \"commit!\"\n        FROM projects p LEFT JOIN connections c ON c.project_id=p.id AND provider='github' AND revision=$3\n        WHERE p.id=$1 AND p.owner_id=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pull!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "commit!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "f2b40d82bde8246dc94d7d7b2bf4198e5de0e4ad0b5cf2b8fd58a94ee48390d5"
+}

@@ -405,7 +405,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(20), "expected migrations 0001..0020");
+    assert_eq!(latest, Some(21), "expected migrations 0001..0021");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -1100,6 +1100,7 @@ async fn account_navigation_and_appearance_match_enabled_features(pool: PgPool) 
     let (_, _, dashboard) = send(&app, get("/dashboard", Some(&cookie))).await;
     let header = dashboard.split("<header").nth(1).unwrap().split("</header>").next().unwrap();
     assert!(!header.contains("href=\"/dashboard\""));
+    assert!(!dashboard.contains("Account · ") && !dashboard.contains("Member since"));
     assert!(header.contains("Account menu") && header.contains("owner@example.com"));
     assert!(header.contains("href=\"/settings\"") && header.contains("action=\"/sign-out\""));
     assert_eq!(header.contains("href=\"/docs\""), cfg!(feature = "docs"));
@@ -1769,6 +1770,19 @@ async fn mcp_serves_the_account_tool_with_api_keys(pool: PgPool) {
     let (_, other) = settings_user(&pool, "other-agent@example.com").await;
     assert_eq!(send(&app, json_post("/dashboard/studio", &profile, Some(&other))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(send(&app, json_post("/dashboard/studio", &profile, Some(&cookie))).await.0, StatusCode::OK);
+    let mut edit = profile.clone();
+    edit["name"] = serde_json::json!("Scribe");
+    edit.as_object_mut().unwrap().remove("entry");
+    let changed = call(&app, rpc("tools/call", serde_json::json!({"name":"studio","arguments":edit}))).await;
+    assert_eq!(changed["result"]["structuredContent"]["keys"][0]["name"], "Scribe");
+    edit["entry"] = serde_json::json!(user.id);
+    let mut blocked = json_post("/api/v1/studio", &edit, None);
+    blocked.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
+    assert_eq!(send(&app, blocked).await.0, StatusCode::FORBIDDEN);
+    let mut read = json_post("/api/v1/studio", &serde_json::json!({"action":"agents"}), None);
+    read.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
+    let (_, _, mine) = send(&app, read).await;
+    assert_eq!(json_of(&mine)["keys"][0]["name"], "Scribe");
     let created = call(
         &app,
         rpc("tools/call", serde_json::json!({"name":"studio","arguments":{"action":"create","name":"Demo"}})),
@@ -1777,7 +1791,7 @@ async fn mcp_serves_the_account_tool_with_api_keys(pool: PgPool) {
     assert_eq!(created["result"]["structuredContent"]["projects"][0]["total"], 33);
     let history = &created["result"]["structuredContent"]["projects"][0]["history"][0];
     assert_eq!(&history["key_id"], key_id);
-    assert!(history["actor"].as_str().unwrap().starts_with("Scout · "));
+    assert!(history["actor"].as_str().unwrap().starts_with("Scribe · "));
     assert!(!created.to_string().contains(&key));
     let mut list = json_post("/api/v1/studio", &serde_json::json!({"action":"list"}), None);
     list.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());
