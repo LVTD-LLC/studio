@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entries SET runner=$1 WHERE id=$2 AND kind='cron'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7e74e2725bd74a028ef40a6856af06eb8b6cd419679f05b365fb6078cc398085"
+}

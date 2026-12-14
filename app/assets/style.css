@@ -422,6 +422,14 @@ img.account-avatar { object-fit: cover; }
 .s-tabs kbd{float:right}
 #studio .s-content h1{margin:0 0 1rem;font-size:clamp(1.7rem,3vw,2.4rem)}
 .s-content time{color:var(--fg-muted);font: .8rem var(--mono)}
+#studio .s-crons{padding:0;border:0;background:none;box-shadow:none}
+#studio .s-crons h2{font-size:1.15rem;line-height:1.4;margin-top:0}
+.s-crons dl{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.65rem;align-items:baseline}
+.s-crons dt{font-size:.87rem;color:var(--fg-muted)}
+.s-crons dd{margin:0;font-weight:600}
+.s-crons .s-missing{color:var(--accent)}
+.s-crons section>.s-row{margin-bottom:0;border-top:1px solid var(--border)}
+.s-crons button{font-size:.85rem}
 #studio .s-tasks{padding:.3rem;overflow:hidden}
 .s-tasks>.s-row{margin:0;padding:.65rem .85rem;border-radius:.6rem}
 .s-tasks>.s-row+.s-row{border-top:1px solid var(--border)}

@@ -27,6 +27,9 @@
 - Edit agent profiles in a dialog or via the calling API/MCP key. Preserve key identity in past history.
 - Aligned metric and navigation grids, grouped keyboard shortcuts and removed redundant account details from dashboard and projects.
 
+# 2026-12-14 — Cron responsibility
+- Record the runner separately from the editor and show purpose, executor and schedule for each tracked job.
+
 # 2026-12-14 — Portfolio insights
 - Signed-in landing redirect, keyboard-first project navigation and compact weekly comparisons. Retired Phase.
 - Added separate Tasks, Checklist, Crons, Activity, Data and Edit views, removable checklist items, Markdown updates, per-key agent profiles and attribution.
