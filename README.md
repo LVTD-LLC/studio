@@ -7,8 +7,10 @@ A project portfolio for founders and their agents. Start at /dashboard, then cre
 Use POST /api/v1/studio (Bearer key and JSON), or POST /mcp tool **studio** with the same arguments. See /api/v1/docs. Browser actions use the same service with a separate session and same-origin guard. Responses have a projects array. Use the project UUID as project; never use the domain as an identifier.
 
 - list; create with name alone (domain optional); show with project; edit with project, name and optional domain.
+- template: read the account checklist (defaults to the 33 CSV-derived items). save_template: body is up to 100 lines of group, tab, item; empty disables seeding. Only new projects get a copy.
+- task accepts assignee: none (default), owner or agent UUID from project.assignees. assign changes it with project, entry and assignee. Revoking a key unassigns its tasks.
 - task, checklist (legacy process), log: project, body, optional category (agent label for logs). Logs are immutable; show returns 20 at a time, offset starts at 0.
-- cron: project, schedule with timezone in category, description in body. Include entry UUID to update. Inventory only, not a scheduler. remove: project and entry UUID for a checklist item or cron.
+- cron: project, schedule with timezone in category, description in body. Include entry UUID to update. Inventory only, not a scheduler. remove: project and entry UUID for a task, checklist item or cron.
 - set: project, entry UUID, status open/done; checklist items also accept blocked/na. N/A is excluded from readiness.
 - connect: project, provider, external_id and credential. Replaces that source and clears the old snapshot. Prefer the browser for secret entry. refresh and disconnect require project and provider. Workers check due connections every minute and queue a first sync, then daily at 04:00 UTC for all accounts. Missed runs catch up on startup. Each connection retries independently (five attempts) and keeps its last successful snapshot. Manual refresh remains available. Run at least one worker with the same STUDIO_MASTER_KEY as the web service.
 - posthog-us or posthog-eu: numeric project ID and a personal key with query access. Daily page views, previous 30 complete UTC days.

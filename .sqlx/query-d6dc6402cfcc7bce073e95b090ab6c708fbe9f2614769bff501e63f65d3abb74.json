@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM entries e USING projects p WHERE e.project_id=p.id AND p.id=$1 AND p.owner_id=$2 AND e.id=$3 AND kind IN ('cron','process','task')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d6dc6402cfcc7bce073e95b090ab6c708fbe9f2614769bff501e63f65d3abb74"
+}

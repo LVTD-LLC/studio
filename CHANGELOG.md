@@ -1,3 +1,6 @@
+# 2026-12-14 — Project defaults and tasks
+- Added Projects navigation, a per-account checklist template for new projects, and task assignment to the owner, an agent or no one. Focus a task checkbox to toggle with X or confirm removal with Delete.
+
 # 2026-12-14 — Shipped feed and project layout
 - Connect a GitHub repository for merged pull requests and default-branch commits with daily refresh, backfill, and a dedicated Shipped page.
 - Edit agent profiles in a dialog or via the calling API/MCP key. Preserve key identity in past history.

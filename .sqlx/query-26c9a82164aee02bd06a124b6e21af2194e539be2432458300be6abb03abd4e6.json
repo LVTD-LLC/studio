@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entries e SET assigned_owner=$1,assigned_agent=$2 FROM projects p\n                WHERE p.id=e.project_id AND p.id=$3 AND p.owner_id=$4 AND e.id=$5 AND e.kind='task'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26c9a82164aee02bd06a124b6e21af2194e539be2432458300be6abb03abd4e6"
+}
