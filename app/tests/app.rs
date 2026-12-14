@@ -1105,8 +1105,13 @@ async fn account_navigation_and_appearance_match_enabled_features(pool: PgPool) 
     assert_eq!(dropdown.contains("href=\"/dashboard#template\">Checklist template</a>"), cfg!(feature = "api"));
     assert!(header.contains("Account menu") && header.contains("owner@example.com"));
     assert!(header.contains("href=\"/settings\"") && header.contains("action=\"/sign-out\""));
-    assert_eq!(header.contains("href=\"/docs\""), cfg!(feature = "docs"));
-    assert_eq!(header.contains("href=\"/blog\""), cfg!(feature = "blog"));
+    assert_eq!(header.contains("href=\"/dashboard#agents\""), cfg!(feature = "api"));
+    let footer = dashboard.split_once("<footer").unwrap().1;
+    for (path, enabled) in [("/docs", cfg!(feature = "docs")), ("/blog", cfg!(feature = "blog"))] {
+        let href = format!("href=\"{path}\"");
+        assert!(!header.contains(&href));
+        assert_eq!(footer.contains(&href), enabled);
+    }
     let (_, _, settings) = send(&app, get("/settings", Some(&cookie))).await;
     assert!(settings.contains("href=\"/settings\" aria-current=\"page\""));
     for choice in ["light", "dark", "system"] {

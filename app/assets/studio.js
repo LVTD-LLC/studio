@@ -89,7 +89,7 @@
           ["N", "New project or item"],
           ["↑ ↓", "Move between tasks"],
           ["X", "Toggle focused task"],
-          ["Delete", "Delete focused task"],
+          ["Backspace", "Delete focused task"],
           ["/", "Focus editor"],
           ["⌘ / Ctrl ↵", "Submit form"],
           ["?", "Show shortcuts"],
@@ -102,12 +102,6 @@
       grid.append(section);
     }
     dialog("Keyboard shortcuts", grid);
-  }
-  function helpButton() {
-    const b = btn("?", help);
-    b.title = "Keyboard shortcuts";
-    b.setAttribute("aria-label", b.title);
-    return b;
   }
   addEventListener("keydown", (e) => {
     if (e.altKey || e.metaKey || e.ctrlKey) {
@@ -175,6 +169,7 @@
         history.pushState(null, "", "#" + data.projects[0].id);
       if (cmd.action !== "show") offset = 0;
       shortcuts.clear();
+      shortcuts.set("g", () => go("agents"));
       const page = ["template", "save_template"].includes(cmd.action)
         ? template(data.body, cmd.action === "save_template")
         : data.keys
@@ -518,14 +513,10 @@
       "",
       row(
         el("h1", "", "Portfolio"),
-        row(
-          shortcut("g", link("Agents", "agents")),
-          helpButton(),
-          add,
-        ),
+        add,
       ),
       note(
-        "30 days for connected services · SQL totals cover returned days · arrows compare last 7 vs previous 7 · ? shortcuts",
+        "30 days for connected services · SQL totals cover returned days · arrows compare last 7 vs previous 7",
       ),
     );
     if (!items.length) out.append(heading("Create your first project."));
@@ -816,11 +807,8 @@
       el("h1", "", page === "edit" ? "Edit project" : tabs.find(t => t[0] === page)?.[2] || "Overview"),
     );
     const workspace = el("div", "s-workspace", nav, out);
-    const shell = el("div", "",
-      row(row(shortcut("p", link("← Projects", "")), link(p.name, id)),
-          row(shortcut("g", link("Agents", "agents")), helpButton())),
-      workspace,
-    );
+    nav.append(el("div", "s-project", link(p.name, id), shortcut("p", link("← Projects", ""))));
+    const shell = workspace;
     for (const [path, key, label, count] of [
       ["", "o", "Overview", p.domain],
       ...tabs,
@@ -930,7 +918,7 @@
     );
     if (kind === "task")
       out.append(
-        note("↑ ↓ Move · X Complete or reopen · Delete Remove"),
+        note("↑ ↓ Move · X Complete or reopen · Backspace Remove"),
       );
     const list = box(),
       groups = new Map();
@@ -970,7 +958,7 @@
           c.checked = !c.checked;
         };
         c.dataset.entry = e.id;
-        c.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown x Delete");
+        c.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown x Backspace Delete");
         remove.setAttribute("aria-label", "Remove " + e.body);
         c.onkeydown = (event) => {
           if (
@@ -990,9 +978,10 @@
             return;
           }
           if (event.repeat) return;
-          if (key !== "delete" && key !== "x") return;
+          const deleting = key === "backspace" || key === "delete";
+          if (!deleting && key !== "x") return;
           event.preventDefault();
-          if (key === "delete") remove.click();
+          if (deleting) remove.click();
           else c.click();
         };
         const who = el("select", "");

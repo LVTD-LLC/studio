@@ -27,3 +27,6 @@
 - Launched project portfolios, 33 starter processes, tasks and append-only activity via dashboard, API and MCP.
 - Added encrypted connections and manually refreshed 30-day PostHog, OpenSEO Search Console and Stripe snapshots.
 - Added Kamal deployment on successful main CI with a dedicated Postgres accessory and persistent uploads.
+
+# 2026-12-14 — Workspace navigation
+- Widen the dashboard, group Projects and Agents in the header, keep resources in the footer and support Backspace on focused tasks. Press ? for shortcuts.
