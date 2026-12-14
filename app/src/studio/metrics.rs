@@ -1,3 +1,4 @@
+mod ads;
 mod directory;
 pub(crate) mod github;
 mod health;
@@ -36,6 +37,7 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
             | "directory"
             | "mailgun"
             | "sentry"
+            | "google-ads"
     ) {
         return Err(invalid());
     }
@@ -77,12 +79,14 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
             directory::host(ext)?;
             "public"
         } else {
-            field(c.credential.as_deref(), 1024)?
+            field(c.credential.as_deref(), if provider == "google-ads" { 8192 } else { 1024 })?
         };
         if provider == "listmonk" {
             listmonk::target(ext, token)?;
         }
-        if matches!(provider, "mailgun" | "sentry") {
+        if provider == "google-ads" {
+            ads::campaign_scope(ext)?;
+        } else if matches!(provider, "mailgun" | "sentry") {
             health::validate(provider, ext)?;
         } else if ext.len() > 100
             || !ext.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
@@ -171,6 +175,9 @@ async fn fetch(r: reqwest::RequestBuilder) -> Result<Value, ApiError> {
 const HISTORY: i64 = 366;
 async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
     let today = OffsetDateTime::now_utc().date();
+    if provider == "google-ads" {
+        return ads::report(id, key, today).await;
+    }
     if matches!(provider, "mailgun" | "sentry") {
         return health::report(provider, id, key, today).await;
     }

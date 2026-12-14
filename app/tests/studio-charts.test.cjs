@@ -69,3 +69,8 @@ test("health and named SQL charts are independently selectable", () => {
   }};
   assert.deepEqual(nodes(ctx.ui.metrics(p),"strong").map(n => n.children[0]),["9","4","2"]);
 });
+
+test("Google Ads spend uses micros rather than Stripe minor units", () => {
+  const p = {charts:["google-ads"],sources:{"google-ads":{snapshot:{currency:"USD",micros:{"2026-12-13":1230000}}}}};
+  assert.equal(nodes(ctx.ui.metrics(p),"strong")[0].children[0],"$1.23");
+});
