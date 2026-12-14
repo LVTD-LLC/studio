@@ -1,0 +1,185 @@
+//! Only repository identifiers reach GitHub. Do not follow redirects or persist response bodies.
+use super::*;
+
+pub(super) fn repository(input: &str) -> Result<&str, ApiError> {
+    let repo = input
+        .trim()
+        .strip_prefix("https://github.com/")
+        .unwrap_or(input.trim())
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
+    let (owner, name) = repo.split_once('/').ok_or_else(invalid)?;
+    if owner.len() > 39
+        || name.len() > 100
+        || [owner, name].into_iter().any(|part| {
+            matches!(part, "" | "." | "..") || !part.bytes().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+        })
+    {
+        return Err(Status(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Use a GitHub repository link or owner/repository.".into(),
+        ));
+    }
+    Ok(repo)
+}
+
+fn change(item: &Value, kind: &str) -> Result<Option<Value>, ApiError> {
+    let (reference, date, title) = if kind == "pull" {
+        if item.get("merged_at").ok_or_else(unavailable)?.is_null() {
+            return Ok(None);
+        }
+        (item["number"].as_u64().ok_or_else(unavailable)?.to_string(), &item["merged_at"], &item["title"])
+    } else {
+        (
+            item["sha"]
+                .as_str()
+                .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or_else(unavailable)?
+                .to_owned(),
+            &item["commit"]["committer"]["date"],
+            &item["commit"]["message"],
+        )
+    };
+    let author = item[if kind == "pull" { "user" } else { "author" }]["login"].as_str().unwrap_or("");
+    let summary = title
+        .as_str()
+        .ok_or_else(unavailable)?
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(240)
+        .collect::<String>();
+    Ok(Some(
+        json!({"kind":kind,"ref":reference,"shipped":date.as_str().ok_or_else(unavailable)?,"author":author,"title":summary}),
+    ))
+}
+
+struct PageBatch {
+    changes: Vec<Value>,
+    next: u32,
+}
+
+// Always refresh the newest page. Bound work for large repos and cycle through
+// older pages to pick up backfilled merges and records displaced by new pushes.
+async fn load(repo: &str, token: &str, kind: &str, cursor: u32) -> Result<PageBatch, ApiError> {
+    let path = if kind == "pull" { "pulls?state=closed&sort=updated&direction=desc&" } else { "commits?" };
+    let mut changes = vec![];
+    let mut next = cursor.max(2);
+    for page in [1, next] {
+        let mut req = CLIENT
+            .get(format!("https://api.github.com/repos/{repo}/{path}per_page=100&page={page}"))
+            .header("User-Agent", "LVTD-Studio")
+            .header("Accept", "application/vnd.github+json");
+        if !token.is_empty() {
+            req = req.bearer_auth(token)
+        }
+        let response = fetch(req).await.map_err(|_| {
+            Status(
+                StatusCode::BAD_GATEWAY,
+                "GitHub sync failed. Check the repository, rate limit and read access to Contents and Pull requests."
+                    .into(),
+            )
+        })?;
+        let rows = response.as_array().ok_or_else(unavailable)?;
+        for item in rows {
+            if let Some(record) = change(item, kind)? {
+                changes.push(record)
+            }
+        }
+        if rows.len() < 100 {
+            next = 2;
+            break;
+        }
+        next = page.saturating_add(1);
+    }
+    Ok(PageBatch { changes, next })
+}
+
+pub(super) async fn sync(
+    db: &Pool,
+    owner: Uuid,
+    p: Uuid,
+    repo: &str,
+    token: &str,
+    key: &str,
+    revision: Option<Uuid>,
+) -> Result<(), ApiError> {
+    let repo = repository(repo)?;
+    let cursors = sqlx::query!(
+        r#"SELECT coalesce((snapshot->>'next_pull')::int,2) AS "pull!",
+        coalesce((snapshot->>'next_commit')::int,2) AS "commit!"
+        FROM projects p LEFT JOIN connections c ON c.project_id=p.id AND provider='github' AND revision=$3
+        WHERE p.id=$1 AND p.owner_id=$2"#,
+        p,
+        owner,
+        revision
+    )
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(missing)?;
+    let (pulls, commits) = tokio::time::timeout(Duration::from_secs(22), async {
+        tokio::try_join!(
+            load(repo, token, "pull", cursors.pull as u32),
+            load(repo, token, "commit", cursors.commit as u32)
+        )
+    })
+    .await
+    .map_err(|_| unavailable())??;
+    let mut tx = db.begin().await?;
+    if revision.is_none() {
+        // Replace only after both permissions have been verified.
+        sqlx::query!("DELETE FROM connections WHERE project_id=$1 AND provider='github'", p).execute(&mut *tx).await?;
+        sqlx::query!(
+            "INSERT INTO connections(project_id,provider,external_id,credential,refresh_due)
+        SELECT id,'github',$3,pgp_sym_encrypt($4,$5),
+        (date_trunc('day',now() AT TIME ZONE 'UTC' - interval '4 hours') + interval '28 hours') AT TIME ZONE 'UTC'
+        FROM projects WHERE id=$1 AND owner_id=$2",
+            p,
+            owner,
+            repo,
+            token,
+            key
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query!(
+        "SELECT project_id FROM connections WHERE project_id=$1 AND provider='github'
+        AND ($2::uuid IS NULL OR revision=$2) FOR UPDATE",
+        p,
+        revision
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(missing)?;
+    let mut changes = pulls.changes;
+    changes.extend(commits.changes);
+    sqlx::query!("INSERT INTO github_changes(project_id,kind,ref,title,author,shipped)
+        SELECT DISTINCT ON(kind,ref) $1,kind,ref,title,author,shipped
+        FROM jsonb_to_recordset($2::text::jsonb) AS c(kind text,ref text,title text,author text,shipped timestamptz)
+        ON CONFLICT(project_id,kind,ref) DO UPDATE SET title=excluded.title,author=excluded.author,shipped=excluded.shipped",
+        p,json!(changes).to_string()).execute(&mut *tx).await?;
+    sqlx::query!("UPDATE connections SET synced=now(),snapshot=(
+        SELECT jsonb_build_object('pulls',count(*) FILTER(WHERE kind='pull'),'commits',count(*) FILTER(WHERE kind='commit'),
+        'next_pull',$2::int,'next_commit',$3::int) FROM github_changes WHERE project_id=$1)
+        WHERE project_id=$1 AND provider='github'",p,pulls.next as i32,commits.next as i32).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[test]
+fn github_identifiers_and_merged_changes_only() {
+    assert_eq!(repository("https://github.com/org/project.git/").unwrap(), "org/project");
+    for bad in ["https://other.invalid/org/repo", "org/..", "org/project?x=1", "org/a/b", "org/%2e", "org/"] {
+        assert!(repository(bad).is_err())
+    }
+    assert!(change(&json!({"merged_at":null}), "pull").unwrap().is_none());
+    let pr =
+        change(&json!({"number":42,"merged_at":"2026-01-01T10:00:00Z","title":"Ship","user":{"login":"dev"}}), "pull")
+            .unwrap()
+            .unwrap();
+    assert_eq!(pr["ref"], "42");
+    let commit=change(&json!({"sha":"a".repeat(40),"commit":{"message":"title\nprivate body","committer":{"date":"2026-01-01T10:00:00Z"}}}),"commit").unwrap().unwrap();
+    assert_eq!(commit["title"], "title");
+}

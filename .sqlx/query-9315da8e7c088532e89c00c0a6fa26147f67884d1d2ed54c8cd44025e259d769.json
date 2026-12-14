@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT k.id,k.prefix,k.name as label,a.name as \"name?\",a.role as \"role?\",a.description as \"description?\",a.image as \"image?\" FROM api_keys k LEFT JOIN agents a ON a.key_id=k.id WHERE k.user_id=$1 ORDER BY k.created_at DESC",
+  "query": "SELECT k.id,k.prefix,k.name as label,a.name as \"name?\",a.role as \"role?\",a.description as \"description?\",a.image as \"image?\" FROM api_keys k LEFT JOIN agents a ON a.key_id=k.id WHERE k.user_id=$1 AND ($2::uuid IS NULL OR k.id=$2) ORDER BY k.created_at DESC",
   "describe": {
     "columns": [
       {
@@ -83,6 +83,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -96,5 +97,5 @@
       false
     ]
   },
-  "hash": "ef3b2075ee6b977831792eb623044cfa6b33e3c39ba767b2a97cf71d8c2fb6f1"
+  "hash": "9315da8e7c088532e89c00c0a6fa26147f67884d1d2ed54c8cd44025e259d769"
 }

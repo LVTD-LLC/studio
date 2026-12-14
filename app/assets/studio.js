@@ -58,6 +58,53 @@
     d.showModal();
     d.querySelector("input,textarea")?.focus();
   }
+  function help() {
+    const grid = el("div", "s-keys");
+    for (const [title, items] of [
+      [
+        "Navigate",
+        [
+          ["P", "Portfolio"],
+          ["1–9", "Open project"],
+          ["G", "Agents"],
+          ["Esc", "Back or close"],
+        ],
+      ],
+      [
+        "Project",
+        [
+          ["T", "Tasks"],
+          ["C", "Checklist"],
+          ["R", "Crons"],
+          ["A", "Activity"],
+          ["S", "Shipped"],
+          ["D", "Data"],
+          ["E", "Edit project"],
+        ],
+      ],
+      [
+        "Actions",
+        [
+          ["N", "New project or item"],
+          ["/", "Focus editor"],
+          ["⌘ / Ctrl ↵", "Submit form"],
+          ["?", "Show shortcuts"],
+        ],
+      ],
+    ]) {
+      const section = el("section", "", note(title));
+      for (const [key, label] of items)
+        section.append(row(el("span", "", label), el("kbd", "", key)));
+      grid.append(section);
+    }
+    dialog("Keyboard shortcuts", grid);
+  }
+  function helpButton() {
+    const b = btn("?", help);
+    b.title = "Keyboard shortcuts";
+    b.setAttribute("aria-label", b.title);
+    return b;
+  }
   addEventListener("keydown", (e) => {
     if (e.altKey || e.metaKey || e.ctrlKey) {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && e.target.form) {
@@ -75,15 +122,7 @@
     )
       return;
     const k = e.key.toLowerCase();
-    if (k === "?")
-      dialog(
-        "Keyboard shortcuts",
-        el(
-          "p",
-          "",
-          "N · new project or add item. 1–9 · open by position. P · portfolio. T · tasks. C · checklist. R · crons. A · activity. E · edit. D · data. G · agents. / · focus editor. Esc · back. Ctrl/⌘ Enter · submit. Use Tab and Enter for individual controls.",
-        ),
-      );
+    if (k === "?") help();
     else if (k === "escape") go(parts()[1] ? parts()[0] : "");
     else if (k === "/") {
       e.preventDefault();
@@ -176,6 +215,7 @@
       i.required =
         !["external_id", "category", "domain"].includes(name) ||
         action === "cron";
+      if (extra.provider === "github") i.required = name !== "credential";
       i.maxLength =
         name === "sql"
           ? 8000
@@ -321,6 +361,7 @@
   function metrics(p, full = false) {
     const grid = el("div", "s-metrics");
     for (const [provider, s] of Object.entries(p.sources || {})) {
+      if (provider === "github") continue;
       const d = s.snapshot;
       if (!d) {
         grid.append(note(provider + " · pending"));
@@ -353,7 +394,17 @@
             ),
           );
       } else if (d.minor_units) {
-        grid.append(note(d.payments + " payments"));
+        if (!Object.keys(d.minor_units).length) {
+          const days = Object.fromEntries(
+            Array.from({ length: 30 }, (_, i) => [
+              new Date(Date.parse(d.from) + 86400000 * i)
+                .toISOString()
+                .slice(0, 10),
+              0,
+            ]),
+          );
+          grid.append(trend("Payments", days));
+        }
         for (const [cc, v] of Object.entries(d.minor_units))
           grid.append(trend(cc, { [d.from]: v }, cc));
       } else
@@ -386,7 +437,7 @@
       "",
       row(
         el("h1", "", "Portfolio"),
-        row(shortcut("g", link("Agents", "agents")), add),
+        row(shortcut("g", link("Agents", "agents")), helpButton(), add),
       ),
       note(
         "30 days for connected services · SQL totals cover returned days · arrows compare last 7 vs previous 7 · ? shortcuts",
@@ -446,14 +497,24 @@
         k,
         { entry: k.entry },
       );
+      const edit = btn(k.name ? "Edit profile" : "Set up agent", () =>
+        dialog(k.name ? "Edit agent" : "Set up agent", f),
+      );
       out.append(
         box(
           row(
-            heading(k.name || k.label),
-            note(k.label + " · " + k.prefix),
-            k.image ? img : "",
+            row(
+              k.image ? img : "",
+              el(
+                "div",
+                "",
+                heading(k.name || k.label),
+                note([k.role, k.label, k.prefix].filter(Boolean).join(" · ")),
+              ),
+            ),
+            edit,
           ),
-          f,
+          k.body ? el("p", "", k.body) : "",
         ),
       );
     }
@@ -474,6 +535,8 @@
           }),
         ),
       );
+      if (provider === "github")
+        card.append(link(s.id + " · View shipped work", p.id + "/shipped"));
       if (provider === "postgres")
         card.append(
           form("query", p.id, [["sql", "Read-only SQL"]], "Run & save", s, {
@@ -484,6 +547,23 @@
       out.append(card);
     }
     out.append(
+      box(
+        heading("GitHub"),
+        note(
+          "Merged pull requests and default-branch commits · daily at 04:00 UTC. For private repositories use a fine-grained token with read-only Contents and Pull requests.",
+        ),
+        form(
+          "connect",
+          p.id,
+          [
+            ["external_id", "Repository · https://github.com/owner/repo"],
+            ["credential", "Token · optional for public repos"],
+          ],
+          "Connect GitHub",
+          p,
+          { provider: "github" },
+        ),
+      ),
       box(
         heading("Connect service"),
         note(
@@ -559,16 +639,85 @@
     }
     return block;
   }
+  function shipping(p) {
+    const s = p.sources?.github;
+    if (!s)
+      return box(
+        heading("Connect GitHub"),
+        link("Add a repository in Data →", p.id + "/data"),
+      );
+    const base = "https://github.com/" + s.id;
+    const repo = el("a", "", s.id + " ↗");
+    repo.href = base;
+    const out = el("div", "", row(repo, note("Synced " + date(s.synced))));
+    for (const [type, label] of [
+      ["pulls", "Merged pull requests"],
+      ["commits", "Default-branch commits"],
+    ]) {
+      const isPR = type === "pulls";
+      const items = p.shipping?.[type] || [];
+      const count = s.snapshot?.[type] || 0;
+      const group = box(row(heading(label), note(count + " synced")));
+      if (!items.length)
+        group.append(
+          note(count ? "No more entries on this page." : "None yet."),
+        );
+      for (const item of items) {
+        const a = el(
+          "a",
+          "",
+          (isPR ? "#" + item.ref : item.ref.slice(0, 7)) + "  " + item.title,
+        );
+        a.href = base + (isPR ? "/pull/" : "/commit/") + item.ref;
+        group.append(
+          el(
+            "article",
+            "",
+            a,
+            el(
+              "div",
+              "",
+              note(
+                [item.author, date(item.shipped)].filter(Boolean).join(" · "),
+              ),
+            ),
+          ),
+        );
+      }
+      out.append(group);
+    }
+    const turn = (n) => {
+      offset += n;
+      run({ action: "show", project: p.id, offset });
+      scrollTo(0, 0);
+    };
+    if (offset) out.append(btn("Newer", () => turn(-20)));
+    if (Math.max(s.snapshot.pulls, s.snapshot.commits) > offset + 20)
+      out.append(btn("Older", () => turn(20)));
+    return out;
+  }
   function detail(p) {
     const page = parts()[1],
       id = p.id;
     const tabs = [
-      ["tasks", "t", "Tasks", p.pending + " open / " + p.tasks],
+      ["tasks", "t", "Tasks", p.pending + " open of " + p.tasks],
       ["checklist", "c", "Checklist", p.ready + " / " + p.total],
-      ["crons", "r", "Crons", p.crons],
-      ["activity", "a", "Activity", p.logs + " updates"],
-      ["data", "d", "Data"],
-      ["edit", "e", "Edit"],
+      ["crons", "r", "Crons", p.crons + " tracked"],
+      [
+        "activity",
+        "a",
+        "Activity",
+        p.logs + (p.logs === 1 ? " update" : " updates"),
+      ],
+      [
+        "shipped",
+        "s",
+        "Shipped",
+        p.sources?.github
+          ? p.sources.github.snapshot.pulls + " merged"
+          : "Connect GitHub",
+      ],
+      ["data", "d", "Data", Object.keys(p.sources || {}).length + " connected"],
     ];
     const nav = el("nav", "s-tabs");
     const out = el(
@@ -576,10 +725,20 @@
       "",
       row(
         shortcut("p", link("← Portfolio", "")),
-        shortcut("g", link("Agents", "agents")),
+        row(
+          shortcut("e", link("Edit", id + "/edit")),
+          shortcut("g", link("Agents", "agents")),
+          helpButton(),
+        ),
       ),
       page ? link(p.name, id) : note(p.domain || "Project"),
-      el("h1", "", tabs.find((t) => t[0] === page)?.[2] || p.name),
+      el(
+        "h1",
+        "",
+        page === "edit"
+          ? "Edit project"
+          : tabs.find((t) => t[0] === page)?.[2] || p.name,
+      ),
       nav,
     );
     for (const [path, key, label, count] of tabs) {
@@ -591,19 +750,22 @@
     if (!page) {
       out.append(
         box(
-          row(
-            heading("At a glance"),
-            note("7 days vs previous 7 · ? shortcuts"),
-          ),
+          row(heading("At a glance"), note("Last 7 days vs prior 7")),
           metrics(p, true),
         ),
       );
       const pg = p.sources?.postgres?.snapshot;
       if (pg) out.append(fold("SQL results", table(pg.rows)));
+      const stamps = el("div", "s-stamps");
       for (const [name, s] of Object.entries(p.sources || {}))
-        out.append(
-          note(name + " · " + (s.synced ? date(s.synced) : "pending") + "  "),
+        stamps.append(
+          note(name + " · " + (s.synced ? date(s.synced) : "pending")),
         );
+      out.append(stamps);
+      return out;
+    }
+    if (page === "shipped") {
+      out.append(shipping(p));
       return out;
     }
     if (page === "edit") {
