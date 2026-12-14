@@ -405,7 +405,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(17), "expected migrations 0001..0017");
+    assert_eq!(latest, Some(18), "expected migrations 0001..0018");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -1764,10 +1764,7 @@ async fn mcp_serves_the_account_tool_with_api_keys(pool: PgPool) {
     assert_eq!(names, ["get_account", "studio"]);
     let created = call(
         &app,
-        rpc(
-            "tools/call",
-            serde_json::json!({"name":"studio","arguments":{"action":"create","name":"Demo","domain":"example.test"}}),
-        ),
+        rpc("tools/call", serde_json::json!({"name":"studio","arguments":{"action":"create","name":"Demo"}})),
     )
     .await;
     assert_eq!(created["result"]["structuredContent"]["projects"][0]["total"], 33);
@@ -2847,10 +2844,14 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     let (_, b) = settings_user(&pool, "b@example.com").await;
     let app = app(pool);
     let post_cmd = |cookie: &str, v| json_post("/dashboard/studio", &v, Some(cookie));
-    let (s, _, raw) = send(&app, post_cmd(&a, json!({"action":"create","name":"One","domain":"one.example"}))).await;
+    let (s, _, raw) = send(&app, post_cmd(&a, json!({"action":"create","name":"One"}))).await;
     assert_eq!(s, StatusCode::OK, "{raw}");
     let p = &json_of(&raw)["projects"][0];
     assert_eq!(p["total"], 33);
+    assert!(p["domain"].is_null() && p["phase"].is_null());
+    let (status, _, second) = send(&app, post_cmd(&a, json!({"action":"create","name":"Two"}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(p["id"], json_of(&second)["projects"][0]["id"]);
     let id = &p["id"];
     let entry = &p["entries"][0]["id"];
     for v in [

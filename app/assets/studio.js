@@ -65,7 +65,7 @@
       if(name==="credential"){i.type="password";i.autocomplete="new-password";}
       i.name=name;
       if(values[name])i.value=values[name];
-      i.required=!["external_id","category"].includes(name);
+      i.required=!["external_id","category","domain","phase"].includes(name);
       i.maxLength=name==="body"?(action==="log"?4000:300):name==="credential"?1024:253;
       f.append(el("label","",title,i));
     }
@@ -115,19 +115,19 @@
     return grid;
   }
   function portfolio(items){
-    const add=fold("+ New project",form("create",undefined,fields,"Create project",{phase:"Validation"}));
+    const add=fold("+ New project",form("create",undefined,[["name","Project name"]],"Create project"));
     add.open=!items.length;
     const out=el("div","",note("STUDIO   /   OVERVIEW"),el("h1","","Portfolio"),box(add));
     if(!items.length)out.append(heading("Start with one business."),el("p","","Each project starts with 33 processes to review. Add tasks, connect your data and give agents a place to report."));
     for(const p of items){
       const a=el("a","",p.name+" ↗");a.href="#"+p.id;
-      out.append(box(row(heading(a),note(p.phase+" · "+p.domain)),readiness(p),metrics(p,false)));
+      out.append(box(row(heading(a),note([p.phase,p.domain].filter(Boolean).join(" · "))),readiness(p),metrics(p,false)));
     }
     return out;
   }
   function detail(p){
     const back=el("a","","← Portfolio");back.href="#";
-    const out=el("div","",back,el("h1","",p.name),row(note(p.domain+"  /  "+p.phase),fold("Edit project",form("edit",p.id,fields,"Save",p))),metrics(p,true));
+    const out=el("div","",back,el("h1","",p.name),row(note([p.domain,p.phase].filter(Boolean).join(" / ")),fold("Edit project",form("edit",p.id,fields,"Save",p))),metrics(p,true));
     out.append(box(fold("Connect a data source",note("Use a read-only key. PostHog: project ID and personal key. OpenSEO: project ID and Basic authorization header. Stripe: restricted Charges read key; leave ID blank for a single account. Click Refresh after connecting."),
       form("connect",p.id,[["provider","Source",providers],["external_id","Project or account ID"],["credential","Credential"]],"Connect",p))));
     const entries=p.entries||[];
