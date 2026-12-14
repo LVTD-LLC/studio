@@ -63,9 +63,10 @@ code { font-family: var(--mono); font-size: 13px; }
 /* Header */
 .site-header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
 .header-inner { display: flex; align-items: center; gap: 24px; height: 56px; }
-.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; }
+.brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 18px; letter-spacing: -.043em; }
 .brand:hover { text-decoration: none; }
-.brand-icon { width: 20px; height: 20px; color: var(--accent); }
+.brand-icon { flex: none; }
+.studio-banner { display: block; width: 100%; height: auto; margin: 24px 0; border-radius: var(--radius); }
 .header-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .header-actions form { display: contents; }
 

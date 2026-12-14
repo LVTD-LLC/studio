@@ -1,3 +1,6 @@
+# 2026-12-14 — Studio identity
+- Added the Studio mark, touch icon, homepage social preview and a downloadable media kit on About.
+
 # 2026-12-14 — Services
 - Track account services, logos, purposes and billing via the dashboard, API and MCP. Compare known recurring costs by currency.
 

@@ -56,7 +56,7 @@ pub fn load(
         let mut pages = vec![Page {
             path: "/".into(),
             label: "".into(),
-            title: crate::views::HOME_TITLE.into(),
+            title: crate::views::OG_IMAGE_ALT.into(),
             description: crate::views::SITE_DESCRIPTION.into(),
         }];
         pages.extend(crate::views::company::PAGES.iter().map(|&(path, title, description)| Page {
@@ -118,9 +118,13 @@ fn render_all(pages: Vec<Page>) -> Result<Cards> {
 fn render(page: &Page) -> Result<(String, Image)> {
     let card =
         Card { site_name: SITE_NAME, label: &page.label, title: &page.title, description: Some(&page.description) };
-    let png = app_core::og::render(&card, &THEME)?;
+    let png = if page.path == "/" {
+        Bytes::from_static(include_bytes!("../assets/og-image.png"))
+    } else {
+        Bytes::from(app_core::og::render(&card, &THEME)?)
+    };
     let version = Sha256::digest(&png)[..6].iter().map(|b| format!("{b:02x}")).collect();
-    let image = Image { png: png.into(), version, alt: page.title.clone() };
+    let image = Image { png, version, alt: page.title.clone() };
     Ok((page.path.clone(), image))
 }
 

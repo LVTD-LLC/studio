@@ -29,7 +29,7 @@ pub const HOME_TITLE: &str = "Your business portfolio";
 /// Search and link-preview summary for pages that do not pass their own description.
 pub const SITE_DESCRIPTION: &str = "Track traffic, search, payments, processes and agent updates for each project.";
 /// Alt text for `assets/og-image.png`; update both together (see app/og-image/).
-const OG_IMAGE_ALT: &str = "Your business portfolio.";
+pub(crate) const OG_IMAGE_ALT: &str = "Studio — Your businesses. One dashboard.";
 
 /// `08 Oct 2026`, for account and key listings.
 pub fn short_date(t: time::OffsetDateTime) -> String {
@@ -107,6 +107,7 @@ pub fn layout_with_metadata(
                 @if cfg!(feature = "blog") {
                     link rel="alternate" type="application/rss+xml" title={ (SITE_NAME) " Blog" } href="/blog/rss.xml";
                 }
+                link rel="apple-touch-icon" sizes="180x180" href=(state.asset_url("apple-touch-icon.png"));
                 link rel="icon" href=(state.asset_url("favicon.svg")) type="image/svg+xml";
                 link rel="stylesheet" href=(state.asset_url("style.css"));
                 // Apply the saved theme before first paint to avoid a flash.
@@ -197,7 +198,7 @@ fn navbar(state: &AppState, page: &Page<'_>) -> Markup {
     html! {
         header class=(if page.user.is_some() { "site-header nav-account" } else { "site-header" }) {
             div class="container header-inner" {
-                a class="brand" href="/" { (logo()) span { (SITE_NAME) } }
+                a class="brand" href="/" { img class="brand-icon" src=(state.asset_url("favicon.svg")) width="24" height="24" alt=""; span { (SITE_NAME) } }
                 @if page.user.is_some() {
                     nav class="resource-nav" aria-label="Workspace" {
                         a class="nav-link" href="/dashboard" { "Projects" }
@@ -250,13 +251,6 @@ fn account_actions(_: &AppState, _: &Page<'_>) -> Markup {
     html! {}
 }
 
-pub fn logo() -> Markup {
-    html! { svg class="icon brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" {
-        path d="M3 17h18l-2 4H5l-2-4z" {}
-        path d="M5 17V9l7-5 7 5v8" {}
-        path d="M12 4v13" {}
-    } }
-}
 pub fn sun_icon() -> Markup {
     html! { svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" { circle cx="12" cy="12" r="4" {} path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" {} } }
 }
