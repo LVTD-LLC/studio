@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT host,port,db_name,login,private_transport FROM reporting_targets t JOIN projects p ON p.id=t.project_id WHERE p.owner_id=$1 AND p.id=$2 AND alias=$3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "host",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "reporting_targets",
+            "name": "host"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "port",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "reporting_targets",
+            "name": "port"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "db_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "reporting_targets",
+            "name": "db_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "login",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "reporting_targets",
+            "name": "login"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "private_transport",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "reporting_targets",
+            "name": "private_transport"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "c3802c12c180b35e8f9bdb48c8f33e6162e76bc74c8a2dd0f5f179d0067a3ac5"
+}

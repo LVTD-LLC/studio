@@ -205,7 +205,7 @@ async fn not_found() -> ApiError {
 
 /// The owner of the bearer credential, an API key or an OAuth access
 /// token. Rejects with a JSON 401; never reads cookies.
-pub struct ApiUser(pub User);
+pub struct ApiUser(pub User, pub Option<Uuid>);
 
 /// The realm named in `WWW-Authenticate`; the resource metadata next to it
 /// is how MCP clients discover the OAuth server.
@@ -238,12 +238,18 @@ impl FromRequestParts<SharedState> for ApiUser {
             ));
         };
         let user = if token.starts_with(app_auth::oauth_server::ACCESS_PREFIX) {
-            app_auth::oauth_server::authenticate(&state.pool, token).await.map_err(ApiError::from)
+            app_auth::oauth_server::authenticate(&state.pool, token)
+                .await
+                .map(|v| v.map(|u| (u, None)))
+                .map_err(ApiError::from)
         } else {
-            api_keys::authenticate(&state.pool, token).await.map_err(ApiError::from)
+            api_keys::authenticate(&state.pool, token)
+                .await
+                .map(|v| v.map(|(u, k)| (u, Some(k))))
+                .map_err(ApiError::from)
         };
         match user {
-            Ok(Some(user)) => Ok(ApiUser(user)),
+            Ok(Some((user, key))) => Ok(ApiUser(user, key)),
             Ok(None) => {
                 Err(unauthorized(state, &path, "This API key or access token is invalid, expired or has been revoked."))
             }
@@ -306,7 +312,7 @@ struct Account {
         (status = UNAUTHORIZED, description = "Missing, invalid or revoked key", body = ErrorBody),
     ),
 )]
-async fn me(State(state): State<SharedState>, ApiUser(user): ApiUser) -> Result<Response, ApiError> {
+async fn me(State(state): State<SharedState>, ApiUser(user, _): ApiUser) -> Result<Response, ApiError> {
     Ok(json_response(StatusCode::OK, account_json(&state, &user).await?))
 }
 
@@ -328,12 +334,12 @@ pub async fn account_json(state: &SharedState, user: &User) -> Result<Value, Api
  responses((status=OK,description="Portfolio or updated project",body=serde_json::Value),(status=UNPROCESSABLE_ENTITY,description="Invalid input",body=ErrorBody)))]
 async fn studio_command(
     State(state): State<SharedState>,
-    ApiUser(user): ApiUser,
+    ApiUser(user, key): ApiUser,
     input: Result<axum::Json<crate::studio::Command>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Response, ApiError> {
     let axum::Json(command) =
         input.map_err(|_| ApiError::status(StatusCode::UNPROCESSABLE_ENTITY, "Invalid Studio command."))?;
-    Ok(axum::Json(crate::studio::run(&state, user.id, command).await?).into_response())
+    Ok(axum::Json(crate::studio::run(&state, user.id, key, command).await?).into_response())
 }
 
 #[cfg(test)]

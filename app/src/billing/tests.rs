@@ -463,7 +463,7 @@ async fn admin_access_tracks_live_role_without_creating_billing_records(pool: Pg
     assert!(require_access(&f.pool, f.user.id).await.is_ok());
     #[cfg(feature = "api")]
     {
-        let user = crate::api_keys::authenticate(&f.pool, &key).await.unwrap().unwrap();
+        let (user, _) = crate::api_keys::authenticate(&f.pool, &key).await.unwrap().unwrap();
         assert!(user.is_admin);
         assert!(require_access(&f.pool, user.id).await.is_ok());
     }
@@ -502,7 +502,7 @@ async fn admin_access_tracks_live_role_without_creating_billing_records(pool: Pg
     assert!(require_access(&f.pool, f.user.id).await.is_err());
     #[cfg(feature = "api")]
     {
-        let user = crate::api_keys::authenticate(&f.pool, &key).await.unwrap().unwrap();
+        let (user, _) = crate::api_keys::authenticate(&f.pool, &key).await.unwrap().unwrap();
         assert!(!user.is_admin);
         assert!(require_access(&f.pool, user.id).await.is_err());
     }

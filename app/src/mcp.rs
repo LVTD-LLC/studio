@@ -44,16 +44,17 @@ static SERVER: LazyLock<Server> = LazyLock::new(|| Server {
 /// `POST /mcp`. The key is checked by the extractor before any JSON-RPC is read.
 pub async fn handle(
     State(state): State<SharedState>,
-    ApiUser(user): ApiUser,
+    ApiUser(user, key): ApiUser,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    app_core::mcp::handle(&SERVER, &ProductTools { state: &state, user: &user }, &headers, &body).await
+    app_core::mcp::handle(&SERVER, &ProductTools { state: &state, user: &user, key }, &headers, &body).await
 }
 
 struct ProductTools<'a> {
     state: &'a SharedState,
     user: &'a User,
+    key: Option<uuid::Uuid>,
 }
 
 impl Tools for ProductTools<'_> {
@@ -62,7 +63,7 @@ impl Tools for ProductTools<'_> {
     }
 
     async fn call(&self, name: &str, arguments: Value) -> anyhow::Result<Option<Value>> {
-        Ok(Some(match call(self.state, self.user, name, arguments).await {
+        Ok(Some(match call(self.state, self.user, self.key, name, arguments).await {
             Ok(Some(result)) => result,
             Ok(None) => return Ok(None),
             Err(ApiError::Status(status, message)) => tool_error(status, &message),
@@ -89,12 +90,18 @@ pub fn tools() -> Vec<Value> {
 
 /// Run one tool. `Ok(None)` means the name is unknown; the protocol layer
 /// turns that into an "unknown tool" error that lists the known names.
-async fn call(state: &SharedState, user: &User, name: &str, arguments: Value) -> Result<Option<Value>, ApiError> {
+async fn call(
+    state: &SharedState,
+    user: &User,
+    key: Option<uuid::Uuid>,
+    name: &str,
+    arguments: Value,
+) -> Result<Option<Value>, ApiError> {
     if name == "studio" {
         let cmd = serde_json::from_value(arguments).map_err(|_| {
             ApiError::Status(axum::http::StatusCode::UNPROCESSABLE_ENTITY, "Invalid Studio command.".into())
         })?;
-        let data = crate::studio::run(state, user.id, cmd).await?;
+        let data = crate::studio::run(state, user.id, key, cmd).await?;
         return Ok(Some(tool_result(data.to_string(), data)));
     }
     Ok(Some(match name {

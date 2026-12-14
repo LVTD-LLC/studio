@@ -194,16 +194,10 @@ fn account_avatar(state: &AppState, user: &User) -> Markup {
 }
 
 fn navbar(state: &AppState, page: &Page<'_>) -> Markup {
-    let dashboard_active = page.path == "/dashboard";
     html! {
         header class=(if page.user.is_some() { "site-header nav-account" } else { "site-header" }) {
             div class="container header-inner" {
                 a class="brand" href="/" { (logo()) span { (SITE_NAME) } }
-                @if page.user.is_some() {
-                    nav class="primary-nav" aria-label="Main navigation" {
-                        a class="nav-item" href="/dashboard" aria-current=[dashboard_active.then_some("page")] { "Dashboard" }
-                    }
-                }
                 div class="header-actions" {
                     nav class="resource-nav" aria-label="Resources" {
                         @if cfg!(feature = "docs") { a class="nav-link" href="/docs" { "Docs" } }
