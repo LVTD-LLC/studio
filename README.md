@@ -31,6 +31,8 @@ Create a separate key per agent in Settings; copy it at creation. Assign the key
 
 ## GitHub shipping history
 
+For the private LVTD installation, configure STUDIO_GH_APP (format in .env.example; use the App client ID, not the OAuth login settings). In Data → GitHub choose an installed repo. API/MCP: github_repos lists up to 1,000 repos with metadata-only access; connect_app takes project, provider github and external_id (full name). Only the configured Studio owner has access. Sync mints a read-only token for that repository on demand. Reconnecting the same repo retains cached changes and invalidates the previous publisher.
+
 In Data, connect a GitHub URL or owner/repository. Public repos require no credential; private repos need a fine-grained token limited to that repo with Contents and Pull requests read. Paste the token only in the credential field. The initial fetch must succeed before replacing a connection. Tokens use the normal encrypted credential store; anonymous requests share GitHub's IP rate limit.
 
     {"action":"connect","provider":"github","external_id":"owner/repository","project":"PROJECT_UUID"}

@@ -11,7 +11,7 @@ pub(crate) mod metrics;
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
-    /// template, save_template, assign, agents, agent, list, show, create, edit, task, checklist, cron, remove, log, query, set, connect, disconnect or refresh
+    /// github_repos, connect_app, template, save_template, assign, agents, agent, list, show, create, edit, task, checklist, cron, remove, log, query, set, connect, disconnect or refresh
     action: String,
     project: Option<Uuid>,
     entry: Option<Uuid>,
@@ -34,7 +34,7 @@ pub struct Command {
 
 #[cfg(feature = "mcp")]
 pub fn tool() -> Value {
-    let mut props = json!({"action":{"type":"string","enum":["template","save_template","assign","agent","agents","list","show","create","edit","task","process","checklist","log","cron","remove","query","set","connect","disconnect","refresh"]},"offset":{"type":"integer","minimum":0}});
+    let mut props = json!({"action":{"type":"string","enum":["github_repos","connect_app","template","save_template","assign","agent","agents","list","show","create","edit","task","process","checklist","log","cron","remove","query","set","connect","disconnect","refresh"]},"offset":{"type":"integer","minimum":0}});
     for key in [
         "project",
         "entry",
@@ -82,7 +82,7 @@ pub fn tool() -> Value {
         "them with body (group TAB item per line; empty disables). agents reads your key profile; agent updates it ",
         "with name, role, body and HTTPS image. refresh/disconnect: provider. query: provider postgres and sql ",
         "(day plus numeric columns for graphs). connect: provider, credential, external_id (project ID, optional ",
-        "Stripe account, GitHub owner/repo or approved postgres alias). Include sql for postgres. Public GitHub needs no token."
+        "Stripe account, GitHub owner/repo or approved postgres alias). Include sql for postgres. Public GitHub needs no token. github_repos lists installed repositories. connect_app: provider github, project and external_id from github_repos, no credential."
     );
     json!({"name":"studio","title":"Studio portfolio","description":description,
         "inputSchema":{"type":"object","properties":props,"required":["action"],"additionalProperties":false},
@@ -111,6 +111,9 @@ fn missing() -> ApiError {
 
 pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command) -> Result<Value, ApiError> {
     let required = |hint: &str| Status(StatusCode::UNPROCESSABLE_ENTITY, hint.to_owned());
+    if c.action == "github_repos" {
+        return metrics::github::repositories(owner).await;
+    }
     if c.project.is_none()
         && !matches!(c.action.as_str(), "list" | "create" | "agents" | "agent" | "template" | "save_template")
     {
@@ -151,7 +154,8 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
             "Account".to_owned()
         };
         // External reads can take seconds. Never hold an idle portfolio transaction through them.
-        let provider_action = matches!(c.action.as_str(), "query" | "connect" | "disconnect" | "refresh");
+        let provider_action =
+            matches!(c.action.as_str(), "query" | "connect_app" | "connect" | "disconnect" | "refresh");
         if provider_action {
             metrics::operate(db, owner, id.ok_or_else(invalid)?, &c).await?;
         }

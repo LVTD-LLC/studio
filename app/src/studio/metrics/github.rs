@@ -118,10 +118,12 @@ pub(super) async fn sync(
     .fetch_optional(db)
     .await?
     .ok_or_else(missing)?;
+    let bearer = if token == APP { Some(Config::load(owner)?.token(owner, Some(repo)).await?) } else { None };
+    let access = bearer.as_deref().unwrap_or(token);
     let (pulls, commits) = tokio::time::timeout(Duration::from_secs(22), async {
         tokio::try_join!(
-            load(repo, token, "pull", cursors.pull as u32),
-            load(repo, token, "commit", cursors.commit as u32)
+            load(repo, access, "pull", cursors.pull as u32),
+            load(repo, access, "commit", cursors.commit as u32)
         )
     })
     .await
@@ -129,12 +131,25 @@ pub(super) async fn sync(
     let mut tx = db.begin().await?;
     if revision.is_none() {
         // Replace only after both permissions have been verified.
-        sqlx::query!("DELETE FROM connections WHERE project_id=$1 AND provider='github'", p).execute(&mut *tx).await?;
+        // Serialize replacements and preserve the history FK on credential changes.
+        sqlx::query!("SELECT id FROM projects WHERE id=$1 AND owner_id=$2 FOR UPDATE", p, owner)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(missing)?;
+        sqlx::query!(
+            "DELETE FROM connections WHERE project_id=$1 AND provider='github' AND lower(external_id)<>lower($2)",
+            p,
+            repo
+        )
+        .execute(&mut *tx)
+        .await?;
         sqlx::query!(
             "INSERT INTO connections(project_id,provider,external_id,credential,refresh_due)
         SELECT id,'github',$3,pgp_sym_encrypt($4,$5),
         (date_trunc('day',now() AT TIME ZONE 'UTC' - interval '4 hours') + interval '28 hours') AT TIME ZONE 'UTC'
-        FROM projects WHERE id=$1 AND owner_id=$2",
+        FROM projects WHERE id=$1 AND owner_id=$2
+        ON CONFLICT(project_id,provider) DO UPDATE SET credential=excluded.credential,
+        external_id=excluded.external_id,refresh_due=excluded.refresh_due,revision=gen_random_uuid()",
             p,
             owner,
             repo,
@@ -158,8 +173,8 @@ pub(super) async fn sync(
     upsert(&mut tx, p, json!(changes).to_string()).await?;
     sqlx::query!("UPDATE connections SET synced=now(),snapshot=(
         SELECT jsonb_build_object('pulls',count(*) FILTER(WHERE kind='pull'),'commits',count(*) FILTER(WHERE kind='commit'),
-        'next_pull',$2::int,'next_commit',$3::int) FROM github_changes WHERE project_id=$1)
-        WHERE project_id=$1 AND provider='github'",p,pulls.next as i32,commits.next as i32).execute(&mut *tx).await?;
+        'mode',$4::text,'next_pull',$2::int,'next_commit',$3::int) FROM github_changes WHERE project_id=$1)
+        WHERE project_id=$1 AND provider='github'",p,pulls.next as i32,commits.next as i32,if token==APP {"app"}else{"pull"}).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -252,4 +267,94 @@ fn github_identifiers_and_merged_changes_only() {
     assert_eq!(pr["ref"], "42");
     let commit=change(&json!({"sha":"a".repeat(40),"commit":{"message":"title\nprivate body","committer":{"date":"2026-01-01T10:00:00Z"}}}),"commit").unwrap().unwrap();
     assert_eq!(commit["title"], "title");
+}
+
+#[test]
+fn app_scope_is_exact_and_fails_closed() {
+    let owner = Uuid::new_v4();
+    assert!(app_scope(owner, owner, "LVTD-LLC/shiprust").is_ok());
+    assert!(app_scope(owner, Uuid::new_v4(), "LVTD-LLC/shiprust").is_err());
+    assert!(app_scope(owner, owner, "LVTD-LLC-other/shiprust").is_err());
+    assert!(app_scope(owner, owner, "LVTD-LLC/../other").is_err());
+}
+
+// Stored instead of a bearer token. Resolved afresh on each worker/manual sync.
+pub(super) const APP: &str = "github-app:v1";
+
+struct Config {
+    owner: Uuid,
+    client: String,
+    installation: u64,
+    key: jsonwebtoken::EncodingKey,
+}
+
+fn app_scope(owner: Uuid, allowed: Uuid, repo: &str) -> Result<&str, ApiError> {
+    if owner != allowed {
+        return Err(missing());
+    }
+    repository(repo)?.strip_prefix("LVTD-LLC/").ok_or_else(invalid)
+}
+
+impl Config {
+    fn load(owner: Uuid) -> Result<Self, ApiError> {
+        let config = std::env::var("STUDIO_GH_APP").map_err(|_| missing())?;
+        let mut fields = config.split(':');
+        let allowed = fields.next().and_then(|v| v.parse::<Uuid>().ok()).ok_or_else(unavailable)?;
+        if owner != allowed {
+            return Err(missing());
+        }
+        let client = field(fields.next(), 100)?.to_owned();
+        let installation = fields.next().and_then(|v| v.parse().ok()).ok_or_else(unavailable)?;
+        let der = hex::decode(fields.next().ok_or_else(unavailable)?).map_err(|_| unavailable())?;
+        Ok(Self { owner: allowed, client, installation, key: jsonwebtoken::EncodingKey::from_rsa_der(&der) })
+    }
+
+    async fn token(&self, owner: Uuid, repo: Option<&str>) -> Result<String, ApiError> {
+        use jsonwebtoken::{Algorithm, Header, encode};
+        let scope = match repo {
+            Some(repo) => {
+                json!({"repositories":[app_scope(owner,self.owner,repo)?],"permissions":{"contents":"read","pull_requests":"read"}})
+            }
+            None => json!({"permissions":{"metadata":"read"}}),
+        };
+        let now = OffsetDateTime::now_utc().unix_timestamp();
+        let jwt =
+            encode(&Header::new(Algorithm::RS256), &json!({"iss":self.client,"iat":now-60,"exp":now+480}), &self.key)
+                .map_err(|_| unavailable())?;
+        let result = fetch(
+            CLIENT
+                .post(format!("https://api.github.com/app/installations/{}/access_tokens", self.installation))
+                .header("User-Agent", "LVTD-Studio")
+                .bearer_auth(jwt)
+                .json(&scope),
+        )
+        .await?;
+        result["token"].as_str().filter(|s| !s.is_empty()).map(str::to_owned).ok_or_else(unavailable)
+    }
+}
+
+pub(crate) async fn repositories(owner: Uuid) -> Result<Value, ApiError> {
+    let config = Config::load(owner)?;
+    let token = config.token(owner, None).await?;
+    let mut repos = Vec::new();
+    for page in 1..=10 {
+        let data = fetch(
+            CLIENT
+                .get(format!("https://api.github.com/installation/repositories?per_page=100&page={page}"))
+                .header("User-Agent", "LVTD-Studio")
+                .bearer_auth(&token),
+        )
+        .await?;
+        let rows = data["repositories"].as_array().ok_or_else(unavailable)?;
+        for row in rows {
+            if let Some(full) = row["full_name"].as_str().filter(|name| app_scope(owner, config.owner, name).is_ok()) {
+                repos.push(full.to_owned());
+            }
+        }
+        if rows.len() < 100 {
+            break;
+        }
+    }
+    repos.sort_by_key(|s| s.to_ascii_lowercase());
+    Ok(json!({"repositories":repos}))
 }

@@ -39,3 +39,6 @@
 
 # 2026-12-14 — Workspace navigation
 - Widen the dashboard, group Projects and Agents in the header, keep resources in the footer and support Backspace on focused tasks. Press ? for shortcuts.
+
+# 2026-12-14 — GitHub App
+- Pick an installed repository and sync from Studio daily with short-lived, repository-scoped credentials. Preserve shipped history when switching the same repository from Actions.

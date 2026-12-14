@@ -31,6 +31,8 @@ on:
         required: true
       EMAIL_VERIFICATION_KEY:
         required: true
+      STUDIO_GH_APP:
+        required: false
       STUDIO_MASTER_KEY:
         required: true
       TURNSTILE_SITE_KEY:
@@ -107,6 +109,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           EMAIL_VERIFICATION_KEY: ${{ secrets.EMAIL_VERIFICATION_KEY }}
+          STUDIO_GH_APP: ${{ secrets.STUDIO_GH_APP }}
           STUDIO_MASTER_KEY: ${{ secrets.STUDIO_MASTER_KEY }}
           TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
@@ -123,6 +126,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           EMAIL_VERIFICATION_KEY: ${{ secrets.EMAIL_VERIFICATION_KEY }}
+          STUDIO_GH_APP: ${{ secrets.STUDIO_GH_APP }}
           STUDIO_MASTER_KEY: ${{ secrets.STUDIO_MASTER_KEY }}
           TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
           TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
