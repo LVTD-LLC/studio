@@ -1,3 +1,6 @@
+# 2026-12-14 — Project health
+- Chart Sentry errors and outgoing Mailgun volume per project. Save up to eight PostgreSQL reports on one connection with separately selectable charts.
+
 # 2026-12-14 — Directory listings
 - Track daily public project counts from approved directory sitemaps on Overview and Projects without database access.
 

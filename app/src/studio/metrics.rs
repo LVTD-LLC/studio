@@ -1,5 +1,6 @@
 mod directory;
 pub(crate) mod github;
+mod health;
 mod listmonk;
 mod postgres;
 use super::*;
@@ -25,7 +26,16 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
     let provider = field(c.provider.as_deref(), 20)?;
     if !matches!(
         provider,
-        "posthog-us" | "posthog-eu" | "openseo" | "stripe" | "postgres" | "github" | "listmonk" | "directory"
+        "posthog-us"
+            | "posthog-eu"
+            | "openseo"
+            | "stripe"
+            | "postgres"
+            | "github"
+            | "listmonk"
+            | "directory"
+            | "mailgun"
+            | "sentry"
     ) {
         return Err(invalid());
     }
@@ -72,7 +82,9 @@ pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Res
         if provider == "listmonk" {
             listmonk::target(ext, token)?;
         }
-        if ext.len() > 100
+        if matches!(provider, "mailgun" | "sentry") {
+            health::validate(provider, ext)?;
+        } else if ext.len() > 100
             || !ext.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
             || (provider != "stripe" && ext.is_empty())
             || (provider.starts_with("posthog") && ext.parse::<u64>().is_err())
@@ -159,6 +171,9 @@ async fn fetch(r: reqwest::RequestBuilder) -> Result<Value, ApiError> {
 const HISTORY: i64 = 366;
 async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
     let today = OffsetDateTime::now_utc().date();
+    if matches!(provider, "mailgun" | "sentry") {
+        return health::report(provider, id, key, today).await;
+    }
     let start = today - time::Duration::days(HISTORY);
     let empty_days = || -> BTreeMap<String, i64> {
         (0..HISTORY).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect()

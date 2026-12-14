@@ -60,3 +60,12 @@ test("directory totals show the latest published count, not the sum", () => {
   const detail = ctx.ui.metrics(p,{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
   assert.equal(nodes(detail,"strong")[0].children[0],"42");
 });
+
+test("health and named SQL charts are independently selectable", () => {
+  const days = {"2026-12-13":2};
+  const p = {charts:["mailgun","postgres:trial:count","sentry"],sources:{
+    sentry:{snapshot:{events:days}},mailgun:{snapshot:{outgoing:{"2026-12-13":9}}},
+    postgres:{snapshot:{rows:[{day:"2026-12-13",count:1}],reports:{trial:{rows:[{day:"2026-12-13",count:4}]}}}}
+  }};
+  assert.deepEqual(nodes(ctx.ui.metrics(p),"strong").map(n => n.children[0]),["9","4","2"]);
+});

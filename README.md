@@ -770,3 +770,8 @@ follow the filters, while the budget always covers the account. Use `estimate` f
 average (included in the budget, marked approximate), or `sponsored` for a third-party-paid
 monthly price (excluded). Both require `amount_cents`; document the period or sponsor in
 `basis`. The yearly budget extrapolates monthly averages, not actual historical charges.
+
+### Project health
+Under Data, connect Sentry with an organization slug and numeric project ID separated by a colon, or Mailgun US with a sending domain. Use read credentials. Refresh loads 30 complete UTC days; accepted outgoing messages are not delivery receipts. Only aggregate counts go into dashboards.
+
+PostgreSQL: Add query inserts a reserved separator line, e.g. `-- report: trials`. Keep the initial query first and provide a SELECT below each separator. Up to eight reports, 8,000 bytes combined. Each runs in a fresh read-only session; the set saves together or not at all. Return a unique day and numeric columns for charts. API query replaces the set; read show first.

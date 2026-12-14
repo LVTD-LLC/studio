@@ -256,6 +256,15 @@
                   : name === "runner" ? 100 : 253;
       f.append(el("label", multi ? "s-wide" : "", title, i));
     }
+    if (action === "query") f.append(btn("Add query", () => {
+      const sql = f.elements.sql;
+      const count = sql.value.split("\n-- report:").length;
+      if (count >= 8) return;
+      sql.value += "\n-- report: query_" + (count + 1) + "\nSELECT ";
+      sql.rows = Math.max(8, sql.value.split("\n").length + 1);
+      sql.focus();
+      sql.setSelectionRange(sql.value.length, sql.value.length);
+    }));
     f.append(el("button", "btn btn-primary", label));
     f.onsubmit = (e) => {
       e.preventDefault();
@@ -328,7 +337,7 @@
     return box(row(heading("At a glance"), picker), controls, caption, charts);
   }
 
-  function plot(label, days, currency, windowRange, gauge = false) {
+  function plot(label, days, currency, windowRange, gauge = false, risk = false) {
     const all = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
     const entries = windowRange
       ? all.filter(([day]) => day >= windowRange.start && day <= windowRange.through)
@@ -371,7 +380,7 @@
         "div",
         "",
         el("strong", "", format(gauge ? a.at(-1) : total(a))),
-        el("span", !diff ? "" : up ? "gain" : "loss", delta),
+        el("span", !diff ? "" : up !== risk ? "gain" : "loss", delta),
       ),
     );
     if (windowRange) {
@@ -495,11 +504,15 @@
   // Stable IDs follow the source, not a translated label or JSON key order.
   function catalog(p) {
     const charts = [];
-    for (const provider of ["posthog-us", "posthog-eu", "openseo", "stripe", "listmonk", "directory", "postgres"]) {
+    for (const provider of ["posthog-us", "posthog-eu", "openseo", "stripe", "listmonk", "directory", "sentry", "mailgun", "postgres"]) {
       const d = p.sources?.[provider]?.snapshot;
       if (!d) continue;
       const add = (id, label, days, currency) => charts.push({ id, label, days, currency });
-      if (d.days) {
+      if (provider === "sentry") {
+        add(provider, "Error events", d.events);
+      } else if (provider === "mailgun") {
+        add(provider, "Emails accepted · outgoing", d.outgoing);
+      } else if (d.days) {
         const both = p.sources["posthog-us"] && p.sources["posthog-eu"];
         add(provider, both ? "Pageviews · " + provider.slice(-2).toUpperCase() : "Pageviews", d.days);
       } else if (provider === "openseo") {
@@ -517,12 +530,14 @@
       } else if (provider === "directory") {
         add(provider, "Projects listed", d.listed);
       } else if (d.rows) {
-        const keys = Object.keys(d.rows[0] || {}).sort();
-        for (const key of keys) {
-          if (key === "day" || !d.rows.every(r => typeof r[key] === "number" && typeof r.day === "string")) continue;
-          const days = Object.fromEntries(d.rows.map(r => [r.day, r[key]]));
-          if (Object.keys(days).length === d.rows.length)
-            add("postgres:" + key, key.replaceAll("_", " "), days);
+        for (const [name, {rows}] of [["", d], ...Object.entries(d.reports || {})]) {
+          for (const key of Object.keys(rows[0] || {}).sort()) {
+            if (key === "day" || !rows.every(r => typeof r[key] === "number" && typeof r.day === "string")) continue;
+            const days = Object.fromEntries(rows.map(r => [r.day, r[key]]));
+            if (Object.keys(days).length === rows.length)
+              add("postgres:" + (name ? name + ":" : "") + key,
+                (name ? name + " · " : "") + key.replaceAll("_", " "), days);
+          }
         }
       }
     }
@@ -549,7 +564,13 @@
     const grid = el("div", "s-metrics");
     for (const c of full ? all : selectedCharts(p, all)) {
       if (c.id !== "listmonk" && c.id !== "directory") {
-        grid.append(plot(c.label, c.days, c.currency, full));
+        const chart = plot(c.label, c.days, c.currency, full, false, ["sentry", "mailgun"].includes(c.id));
+        if (c.id === "sentry") {
+          const last = Object.entries(p.sources.sentry.snapshot.issues || {}).sort().at(-1);
+          if (last && (!full || (last[0] >= full.start && last[0] <= full.through)))
+            chart.append(note(last[1] + " distinct issues · " + last[0]));
+        }
+        grid.append(chart);
         continue;
       }
       const range = full && full.preset !== "custom" ? {
@@ -956,7 +977,7 @@
   function sources(p) {
     const names = {
       "posthog-us": "PostHog · US", "posthog-eu": "PostHog · EU",
-      directory: "Directory", listmonk: "Listmonk", github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
+      mailgun: "Mailgun", sentry: "Sentry", directory: "Directory", listmonk: "Listmonk", github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
     };
     const connected = Object.entries(p.sources || {});
     const out = el("div", "", heading("Integrations · " + connected.length));
@@ -981,12 +1002,20 @@
           " confirmed · " + s.snapshot.pending + " unconfirmed"));
       if (provider === "github")
         card.append(link(s.id + " · View shipped work", p.id + "/shipped"));
+      if (provider === "sentry" && s.snapshot) {
+        const [date, count] = Object.entries(s.snapshot.events).sort().at(-1);
+        card.append(note(s.id + " · " + date + " · " + count + " events across " + s.snapshot.issues[date] + " issues"));
+      }
+      if (provider === "mailgun" && s.snapshot)
+        card.append(note(s.id + " · Outgoing messages accepted for sending, not confirmed deliveries."));
       if (provider === "postgres")
         card.append(
+          note("Up to 8 queries. Start each additional query with a separate line like -- report: trials followed by your SELECT on the next line. Run & save replaces the full set."),
           form("query", p.id, [["sql", "Read-only SQL"]], "Run & save", s, {
             provider,
           }),
           table(s.snapshot?.rows || []),
+          ...Object.entries(s.snapshot?.reports || {}).map(([name, r]) => fold(name, table(r.rows))),
         );
       out.append(card);
     }
@@ -1014,6 +1043,14 @@
         form("connect", p.id, [["external_id", "Approved directory alias"]],
           "Connect directory", p, { provider: "directory" }),
       ),
+      fold("Sentry",
+        note("Daily error events and distinct issues. Last 30 complete UTC days."),
+        form("connect", p.id, [["external_id", "Organization slug:project ID (e.g. team:123)"],
+          ["credential", "Read token"]], "Connect Sentry", p, {provider: "sentry"})),
+      fold("Mailgun",
+        note("Daily outgoing messages accepted for sending. US region · last 30 complete UTC days."),
+        form("connect", p.id, [["external_id", "Sending domain (e.g. mg.example.com)"],
+          ["credential", "Stats API key"]], "Connect Mailgun", p, {provider: "mailgun"})),
       fold("Listmonk",
         note("Daily confirmed subscriber count at 04:00 UTC. History starts on connection. Use a list-read API user, not an admin password."),
         form("connect", p.id, [
@@ -1305,7 +1342,8 @@
     if (!page) {
       out.append(overview(p));
       const pg = p.sources?.postgres?.snapshot;
-      if (pg) out.append(fold("SQL results", table(pg.rows)));
+      if (pg) out.append(fold("SQL results", table(pg.rows)),
+        ...Object.entries(pg.reports || {}).map(([name, r]) => fold(name, table(r.rows))));
       return shell;
     }
     if (page === "shipped") {
