@@ -1,3 +1,6 @@
+# 2026-12-14 — Listmonk
+- Track daily confirmed newsletter subscribers on Overview and pending confirmations in Data. Connect via the dashboard, API or MCP.
+
 # 2026-12-14 — Service categories and budget
 - Group services by category or billing with subtotals. Track estimated monthly spend separately from fixed costs and sponsored plans.
 

@@ -315,15 +315,15 @@
         return;
       }
       ranges.set(p.id, {preset, from: from.value, to: to.value});
-      caption.textContent = start + " – " + through + " · Complete days (UTC, Search Console Pacific) · Search data may lag";
-      charts.replaceChildren(metrics(p, { start, through }));
+      caption.textContent = start + " – " + through + " · Complete days (UTC, Search Console Pacific) · Search data may lag" + (p.sources?.listmonk && preset !== "custom" ? " · Subscribers include today" : "");
+      charts.replaceChildren(metrics(p, { start, through, preset }));
     }
     picker.onchange = from.onchange = to.onchange = draw;
     draw();
     return box(row(heading("At a glance"), picker), controls, caption, charts);
   }
 
-  function plot(label, days, currency, windowRange) {
+  function plot(label, days, currency, windowRange, gauge = false) {
     const all = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
     const entries = windowRange
       ? all.filter(([day]) => day >= windowRange.start && day <= windowRange.through)
@@ -343,7 +343,7 @@
       diff = current - prior;
     const up = diff > 0;
     const comparable =
-      !windowRange && a.length >= 14 &&
+      !gauge && !windowRange && a.length >= 14 &&
       entries
         .slice(-14)
         .every(
@@ -365,7 +365,7 @@
       el(
         "div",
         "",
-        el("strong", "", format(total(a))),
+        el("strong", "", format(gauge ? a.at(-1) : total(a))),
         el("span", !diff ? "" : up ? "gain" : "loss", delta),
       ),
     );
@@ -386,7 +386,7 @@
     svg.setAttribute("viewBox", "0 0 124 30");
     if (windowRange) {
       svg.setAttribute("preserveAspectRatio", "none");
-      svg.setAttribute("aria-label", label + " · " + format(total(a)));
+      svg.setAttribute("aria-label", label + " · " + format(gauge ? a.at(-1) : total(a)));
     }
     const min = Math.min(...a, 0),
       range = Math.max(...a, 0) - min || 1;
@@ -488,7 +488,14 @@
         grid.append(note(provider + " · pending"));
         continue;
       }
-      if (d.days) grid.append(trend("Pageviews", d.days));
+      if (provider === "listmonk") {
+        // Unlike completed-day traffic, this is a point-in-time balance.
+        const range = full && full.preset !== "custom" ? {
+          start: full.preset === "ytd" ? full.start : iso(Date.parse(full.start) + dayMs),
+          through: iso(Date.parse(full.through) + dayMs),
+        } : full;
+        grid.append(plot("Confirmed subscribers · latest in range", d.confirmed, null, range, true));
+      } else if (d.days) grid.append(trend("Pageviews", d.days));
       else if (d.rows) {
         let plotted = false;
         for (const key of Object.keys(d.rows[0] || {})) {
@@ -880,7 +887,7 @@
   function sources(p) {
     const names = {
       "posthog-us": "PostHog · US", "posthog-eu": "PostHog · EU",
-      github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
+      listmonk: "Listmonk", github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
     };
     const connected = Object.entries(p.sources || {});
     const out = el("div", "", heading("Integrations · " + connected.length));
@@ -900,6 +907,9 @@
           }),
         ),
       );
+      if (provider === "listmonk" && s.snapshot)
+        card.append(note(s.id + " · " + Object.entries(s.snapshot.confirmed).sort().at(-1)[1] +
+          " confirmed · " + s.snapshot.pending + " unconfirmed"));
       if (provider === "github")
         card.append(link(s.id + " · View shipped work", p.id + "/shipped"));
       if (provider === "postgres")
@@ -929,6 +939,13 @@
           p,
           { provider: "github" },
         ),
+      ),
+      fold("Listmonk",
+        note("Daily confirmed subscriber count at 04:00 UTC. History starts on connection. Use a list-read API user, not an admin password."),
+        form("connect", p.id, [
+          ["external_id", "Approved newsletter alias"],
+          ["credential", "API username:token"],
+        ], "Connect Listmonk", p, { provider: "listmonk" }),
       ),
       fold("PostHog, OpenSEO or Stripe",
         note(
