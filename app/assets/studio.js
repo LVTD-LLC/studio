@@ -514,7 +514,6 @@
       row(
         el("h1", "", "Portfolio"),
         row(
-          link("Checklist template", "template"),
           shortcut("g", link("Agents", "agents")),
           helpButton(),
           add,

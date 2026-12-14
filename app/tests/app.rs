@@ -1101,6 +1101,8 @@ async fn account_navigation_and_appearance_match_enabled_features(pool: PgPool) 
     let header = dashboard.split("<header").nth(1).unwrap().split("</header>").next().unwrap();
     assert!(header.contains("href=\"/dashboard\">Projects</a>"));
     assert!(!dashboard.contains("Account · ") && !dashboard.contains("Member since"));
+    let dropdown = header.split_once("class=\"account-dropdown\"").unwrap().1.split("</details>").next().unwrap();
+    assert_eq!(dropdown.contains("href=\"/dashboard#template\">Checklist template</a>"), cfg!(feature = "api"));
     assert!(header.contains("Account menu") && header.contains("owner@example.com"));
     assert!(header.contains("href=\"/settings\"") && header.contains("action=\"/sign-out\""));
     assert_eq!(header.contains("href=\"/docs\""), cfg!(feature = "docs"));

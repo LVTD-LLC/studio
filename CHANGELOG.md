@@ -1,3 +1,6 @@
+# 2026-12-14 — Account navigation
+- Moved Checklist template from the portfolio toolbar into the signed-in account menu.
+
 # 2026-12-14 — Private GitHub publishers
 - Accept scoped, write-only shipping summaries from GitHub Actions without storing a GitHub access token. Keep pull-based sync for regular connections.
 
