@@ -43,6 +43,7 @@ fn exports_correlated_errors_logs_metrics_and_isolates_concurrent_requests() {
             site_url: "http://test.local".into(),
             database_url: String::new(),
             session_ttl_days: 30,
+            allow_signups: true,
         };
         let pool = sqlx::postgres::PgPoolOptions::new().connect_lazy("postgres://unused@localhost/unused").unwrap();
         let (state, site) = app::build_configured(

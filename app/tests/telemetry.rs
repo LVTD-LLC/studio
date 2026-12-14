@@ -70,6 +70,7 @@ async fn exports_events_profiles_errors_logs_and_correlated_traces(pool: sqlx::P
         site_url: "http://test.local".into(),
         database_url: String::new(),
         session_ttl_days: 30,
+        allow_signups: true,
     };
     let (state, app) = common::mail_app(app::build_with_analytics(cfg, pool, Some(config)));
     let credentials = "email=telemetry%40example.com&password=never-export-this-password";

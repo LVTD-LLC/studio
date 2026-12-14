@@ -54,6 +54,7 @@ fn site(pool: sqlx::PgPool, endpoint: String) -> Router {
             site_url: "http://test.local".into(),
             database_url: String::new(),
             session_ttl_days: 30,
+            allow_signups: true,
         },
         pool,
     );

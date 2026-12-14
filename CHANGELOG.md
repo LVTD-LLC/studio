@@ -1,3 +1,6 @@
+# 2026-12-14 — Private instances
+- Close email and social registration by default; retain existing logins and explicit operator bootstrap.
+
 # 2026-12-14 — Account navigation
 - Moved Checklist template from the portfolio toolbar into the signed-in account menu.
 

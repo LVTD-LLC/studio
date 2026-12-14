@@ -29,6 +29,7 @@ fn app(pool: sqlx::PgPool) -> (app::SharedState, axum::Router) {
             site_url: "http://test.local".into(),
             database_url: String::new(),
             session_ttl_days: 30,
+            allow_signups: true,
         },
         pool,
     ))
@@ -119,6 +120,7 @@ async fn jobs_without_mail_configuration_complete_as_no_ops(pool: sqlx::PgPool) 
             site_url: "http://test.local".into(),
             database_url: String::new(),
             session_ttl_days: 30,
+            allow_signups: true,
         },
         pool.clone(),
     );

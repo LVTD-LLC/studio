@@ -80,10 +80,16 @@ pub fn router(state: SharedState) -> Router {
         .route("/assets/{*path}", get(assets::serve))
         .fallback(not_found);
     #[cfg(feature = "auth")]
+    let router = if state.cfg.allow_signups {
+        router
+            .route("/sign-up", get(sign_up_page).post(sign_up))
+            .route("/verify-email", get(verify_email_page).post(verify_email))
+            .route("/verify-email/resend", post(resend_verification))
+    } else {
+        router
+    };
+    #[cfg(feature = "auth")]
     let router = router
-        .route("/sign-up", get(sign_up_page).post(sign_up))
-        .route("/verify-email", get(verify_email_page).post(verify_email))
-        .route("/verify-email/resend", post(resend_verification))
         .route("/sign-in", get(sign_in_page).post(sign_in))
         .route(
             crate::two_factor::SIGN_IN_PATH,
@@ -200,7 +206,7 @@ fn public_page(
 // ---------------------------------------------------------------------------
 
 fn home(state: &SharedState, user: Option<&User>) -> Markup {
-    let page = Page { title: views::HOME_TITLE, path: "/", user, body: views::pages::home() };
+    let page = Page { title: views::HOME_TITLE, path: "/", user, body: views::pages::home(state.cfg.allow_signups) };
     views::layout(state, page)
 }
 
@@ -356,7 +362,7 @@ pub(crate) fn auth_page(state: &SharedState, kind: views::pages::AuthKind, email
     let providers: Vec<(&str, &str)> = Vec::new();
     let turnstile = state.turnstile.as_ref().map(crate::turnstile::Client::site_key);
     let body = maud::html! {
-        (views::pages::auth(kind, email, error, &providers, turnstile))
+        (views::pages::auth(kind, email, error, &providers, turnstile,state.cfg.allow_signups))
         @if kind == views::pages::AuthKind::SignIn { script defer src=(state.asset_url("passkeys.js")) {} }
         @if turnstile.is_some() { script async defer src=(crate::turnstile::SCRIPT) {} }
     };

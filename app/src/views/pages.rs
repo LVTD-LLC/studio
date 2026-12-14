@@ -4,14 +4,14 @@ use maud::{Markup, html};
 
 /// Placeholder homepage. Replace the copy, keep the shape: one idea per
 /// screen, headlines in plain words (AGENTS.md, "Landing page").
-pub fn home() -> Markup {
+pub fn home(allow_signups: bool) -> Markup {
     html! {
         section class="hero screen" {
             h1 { "Your businesses." br; span class="screen-title-soft" { "One dashboard." } }
             p class="lede" { "Track traffic, search and payments alongside the work that keeps each project running." }
             div class="cta" {
                 @if cfg!(feature = "auth") {
-                    a class="btn btn-primary btn-lg" href="/sign-up" { "Create an account" }
+                    @if allow_signups { a class="btn btn-primary btn-lg" href="/sign-up" { "Create an account" } }
                     a class="btn btn-lg" href="/sign-in" { "Sign in" }
                 } @else {
                     (contact_button())
@@ -54,6 +54,7 @@ pub fn auth(
     error: Option<&str>,
     providers: &[(&str, &str)],
     turnstile: Option<&str>,
+    allow_signups: bool,
 ) -> Markup {
     let continue_with = format!(
         "Sign up with your email, or continue with {}.",
@@ -112,7 +113,7 @@ pub fn auth(
                     }
                 }
             }
-            p class="muted small auth-switch" { (switch_prompt) " " a href=(switch_href) { (switch_label) } }
+            @if allow_signups { p class="muted small auth-switch" { (switch_prompt) " " a href=(switch_href) { (switch_label) } } }
         }
     }
 }
@@ -211,7 +212,7 @@ mod tests {
     fn homepage_content_and_headings_are_readable_without_javascript() {
         // This fragment is the homepage's main content, rendered without scripts.
         // Inspect Maud's generated tags and text without adding a parser dependency.
-        let html = home().into_string();
+        let html = home(true).into_string();
         let mut previous = 0;
         let mut h1_count = 0;
         for element in html.split('<').skip(1) {
@@ -232,7 +233,7 @@ mod tests {
     #[test]
     fn auth_pages_put_google_below_the_email_form() {
         for kind in [AuthKind::SignUp, AuthKind::SignIn] {
-            let page = auth(kind, "", None, &[("google", "Google")], None).into_string();
+            let page = auth(kind, "", None, &[("google", "Google")], None, true).into_string();
             let email = page.find("type=\"email\"").unwrap();
             let google = page.find("action=\"/auth/google\"").unwrap();
             assert!(email < google, "Google must follow the email form");
@@ -240,7 +241,7 @@ mod tests {
             if kind == AuthKind::SignUp {
                 assert!(page.contains("or continue with Google"));
             }
-            let without = auth(kind, "", None, &[], None).into_string();
+            let without = auth(kind, "", None, &[], None, true).into_string();
             assert!(!without.contains("/auth/google") && !without.contains("Google"));
         }
     }
@@ -249,13 +250,13 @@ mod tests {
     #[test]
     fn turnstile_widget_sits_inside_the_email_form_only_when_configured() {
         for (kind, action) in [(AuthKind::SignUp, "sign-up"), (AuthKind::SignIn, "sign-in")] {
-            let page = auth(kind, "", None, &[], Some("0x4AAAAtest")).into_string();
+            let page = auth(kind, "", None, &[], Some("0x4AAAAtest"), true).into_string();
             let widget = page.find("class=\"cf-turnstile\"").expect("widget rendered");
             let form_end = page.find("</form>").unwrap();
             assert!(widget < form_end, "the widget's token must be submitted with the email form");
             assert!(page.contains("data-sitekey=\"0x4AAAAtest\""));
             assert!(page.contains(&format!("data-action=\"{action}\"")));
-            assert!(!auth(kind, "", None, &[], None).into_string().contains("cf-turnstile"));
+            assert!(!auth(kind, "", None, &[], None, true).into_string().contains("cf-turnstile"));
         }
     }
 }
