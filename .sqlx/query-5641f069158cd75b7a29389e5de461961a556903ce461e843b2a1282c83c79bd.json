@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET name=$1,domain=$2,phase=$3 WHERE id=$4 AND owner_id=$5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5641f069158cd75b7a29389e5de461961a556903ce461e843b2a1282c83c79bd"
+}

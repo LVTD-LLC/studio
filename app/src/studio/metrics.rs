@@ -1,0 +1,128 @@
+use super::*;
+use app_core::Pool;
+use reqwest::Client;
+use std::{collections::BTreeMap, sync::LazyLock, time::Duration};
+use time::OffsetDateTime;
+
+static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+    Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(12))
+        .build()
+        .expect("metrics HTTP client")
+});
+fn unavailable() -> ApiError {
+    Status(
+        StatusCode::BAD_GATEWAY,
+        "Refresh failed. Check project, permissions and provider availability. Previous data retained.".into(),
+    )
+}
+pub(super) async fn operate(db: &Pool, owner: Uuid, p: Uuid, c: &Command) -> Result<(), ApiError> {
+    let provider = field(c.provider.as_deref(), 20)?;
+    if !matches!(provider, "posthog-us" | "posthog-eu" | "openseo" | "stripe") {
+        return Err(invalid());
+    }
+    if c.action == "disconnect" {
+        if sqlx::query!("DELETE FROM connections c USING projects p WHERE c.project_id=p.id AND p.id=$1 AND p.owner_id=$2 AND provider=$3",p,owner,provider).execute(db).await?.rows_affected()==0{return Err(missing())}
+        return Ok(());
+    }
+    let key = std::env::var("STUDIO_MASTER_KEY")
+        .ok()
+        .filter(|s| s.len() >= 32)
+        .ok_or_else(|| Status(StatusCode::SERVICE_UNAVAILABLE, "Configure STUDIO_MASTER_KEY first.".into()))?;
+    if c.action == "connect" {
+        let token = field(c.credential.as_deref(), 1024)?;
+        let ext = c.external_id.as_deref().unwrap_or("").trim();
+        if ext.len() > 100
+            || !ext.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            || (provider != "stripe" && ext.is_empty())
+            || (provider.starts_with("posthog") && ext.parse::<u64>().is_err())
+            || (provider == "openseo" && !token.starts_with("Basic "))
+        {
+            return Err(invalid());
+        }
+        if sqlx::query!("INSERT INTO connections(project_id,provider,external_id,credential) SELECT id,$3,$4,pgp_sym_encrypt($5,$6) FROM projects WHERE id=$1 AND owner_id=$2 ON CONFLICT(project_id,provider) DO UPDATE SET external_id=$4,credential=excluded.credential,revision=gen_random_uuid(),snapshot=NULL,synced=NULL",p,owner,provider,ext,token,&key).execute(db).await?.rows_affected()==0{return Err(missing())}
+        return Ok(());
+    }
+    let row=sqlx::query!(r#"SELECT revision,external_id,pgp_sym_decrypt(credential,$4) as "token!" FROM projects p JOIN connections c ON c.project_id=p.id WHERE p.id=$1 AND owner_id=$2 AND provider=$3"#,p,owner,provider,key).fetch_optional(db).await?.ok_or_else(missing)?;
+    let data = tokio::time::timeout(Duration::from_secs(22), pull(provider, &row.external_id, &row.token))
+        .await
+        .map_err(|_| unavailable())??;
+    if sqlx::query!("UPDATE connections SET snapshot=$1::text::jsonb,synced=now() WHERE project_id=$2 AND provider=$3 AND revision=$4",data.to_string(),p,provider,row.revision).execute(db).await?.rows_affected()==0{return Err(missing())}
+    Ok(())
+}
+async fn fetch(r: reqwest::RequestBuilder) -> Result<Value, ApiError> {
+    let res = r.send().await.and_then(|r| r.error_for_status()).map_err(|_| unavailable())?;
+    let raw = res.text().await.map_err(|_| unavailable())?;
+    let data = raw.lines().find_map(|l| l.strip_prefix("data:")).unwrap_or(&raw);
+    serde_json::from_str(data).map_err(|_| unavailable())
+}
+async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
+    let today = OffsetDateTime::now_utc().date();
+    let start = today - time::Duration::days(30);
+    if provider == "openseo" {
+        let v=fetch(CLIENT.post("https://openseo.lvtd.dev/mcp").header("Authorization",key).header("Accept","application/json, text/event-stream").json(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_search_console_performance","arguments":{"projectId":id,"dimensions":["date"],"startDate":start.to_string(),"endDate":(today-time::Duration::DAY).to_string()}}}))).await?;
+        let data = &v["result"]["structuredContent"];
+        if data["ok"] != true {
+            return Err(unavailable());
+        }
+        let mut clicks = 0;
+        let mut impressions = 0;
+        for r in data["rows"].as_array().ok_or_else(unavailable)? {
+            clicks += r["clicks"].as_u64().ok_or_else(unavailable)?;
+            impressions += r["impressions"].as_u64().ok_or_else(unavailable)?;
+        }
+        return Ok(json!({"clicks":clicks,"impressions":impressions,"from":start.to_string()}));
+    }
+    if provider == "stripe" {
+        let mut cursor = None;
+        let mut totals = BTreeMap::<String, i64>::new();
+        let mut payments = 0;
+        for _ in 0..50 {
+            let mut r = CLIENT.get("https://api.stripe.com/v1/charges").bearer_auth(key).query(&[
+                ("limit", 100),
+                ("created[gte]", start.midnight().assume_utc().unix_timestamp()),
+                ("created[lt]", today.midnight().assume_utc().unix_timestamp()),
+            ]);
+            if !id.is_empty() {
+                r = r.header("Stripe-Context", id).header("Stripe-Version", "2025-09-30.clover")
+            }
+            if let Some(after) = cursor {
+                r = r.query(&[("starting_after", after)])
+            }
+            let page = fetch(r).await?;
+            let rows = page["data"].as_array().ok_or_else(unavailable)?;
+            for charge in rows {
+                if charge["paid"] == true && charge["captured"] == true {
+                    let currency = charge["currency"].as_str().ok_or_else(unavailable)?.to_owned();
+                    *totals.entry(currency).or_default() +=
+                        charge["amount_captured"].as_i64().ok_or_else(unavailable)?
+                            - charge["amount_refunded"].as_i64().ok_or_else(unavailable)?;
+                    payments += 1;
+                }
+            }
+            if page["has_more"] == false {
+                return Ok(json!({"payments":payments,"minor_units":totals,"from":start.to_string()}));
+            }
+            cursor = Some(rows.last().and_then(|r| r["id"].as_str()).ok_or_else(unavailable)?.to_owned());
+        }
+        return Err(unavailable());
+    }
+    let region = if provider == "posthog-us" { "us" } else { "eu" };
+    let query = format!(
+        "SELECT toString(toDate(timestamp, 'UTC')), count() FROM events WHERE event = '$pageview' AND timestamp >= toDateTime('{start} 00:00:00','UTC') AND timestamp < toDateTime('{today} 00:00:00','UTC') GROUP BY 1 ORDER BY 1"
+    );
+    let v = fetch(
+        CLIENT
+            .post(format!("https://{region}.posthog.com/api/projects/{id}/query/"))
+            .bearer_auth(key)
+            .json(&json!({"query":{"kind":"HogQLQuery","query":query}})),
+    )
+    .await?;
+    let mut days: BTreeMap<_, u64> = (0..30).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect();
+    for r in v["results"].as_array().ok_or_else(unavailable)? {
+        *days.get_mut(r[0].as_str().ok_or_else(unavailable)?).ok_or_else(unavailable)? =
+            r[1].as_u64().ok_or_else(unavailable)?;
+    }
+    Ok(json!({"views":days.values().sum::<u64>(),"days":days}))
+}

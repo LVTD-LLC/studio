@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM connections c USING projects p WHERE c.project_id=p.id AND p.id=$1 AND p.owner_id=$2 AND provider=$3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8cdd8e5f4fac574f9c472cfeeb64a4f244a22dc8090c8520f9592eb69f8add17"
+}

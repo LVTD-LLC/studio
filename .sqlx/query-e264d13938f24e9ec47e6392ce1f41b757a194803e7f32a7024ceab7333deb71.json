@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entries(project_id,kind,category,body) SELECT id,$1,$2,$3 FROM projects WHERE id=$4 AND owner_id=$5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e264d13938f24e9ec47e6392ce1f41b757a194803e7f32a7024ceab7333deb71"
+}

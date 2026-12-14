@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entries(project_id,kind,category,body) SELECT $1,'process',split_part(line,chr(9),1),split_part(line,chr(9),2) FROM unnest(string_to_array($2,chr(10))) line",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "86e26bc785a67bb3d26c9c5288ea1ec59924e46f4334d30b2e5befb7ddd9e50e"
+}
