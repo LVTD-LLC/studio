@@ -1,3 +1,6 @@
+# 2026-12-16 — Live OpenClaw health
+- Pull version, default model, uptime and enabled cron results through an optional private read-only adapter. Match profiles by owner-scoped key ID; keep old reports separate.
+
 # 2026-12-16 — Project checklists
 - Search within status filters, track progress by group, and update statuses alongside readable item descriptions. Move removal into the editor and compact the project navigation on phones.
 

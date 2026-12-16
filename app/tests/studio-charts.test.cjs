@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics, checklist, template}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics, checklist, template, runtime}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -160,4 +160,16 @@ test("project checklist search preserves status filter, notes and overall progre
   assert.equal(nodes(view,"progress")[0].value, 1);
   assert.equal(nodes(ctx.ui.checklist("project-a", items),"input")[0].value, "INGESTION");
   assert.equal(nodes(ctx.ui.checklist("project-b", items),"input")[0].value, "");
+});
+
+test("live runtime overrides old reports and unavailable does not imply online", () => {
+  const agent = {release:"old", default_model:"stale", runtime:null};
+  assert.match(ctx.ui.runtime(agent)[0].children[0], /Could not verify/);
+  agent.runtime = {release:"2026.12.8", uptime_s:90060, model:"openai/example", checked:123,
+    crons:{enabled:4,ok:2,failed:1,pending:1,overdue:1,skipped:0}};
+  const view = ctx.ui.runtime(agent)[0];
+  const text = nodes(view,"small").map(n=>n.children[0]).join(" ");
+  assert.match(text,/1d 1h 1m/);
+  assert.match(text,/2\/4 crons OK · 1 failed · 1 unconfirmed · 1 overdue/);
+  assert.doesNotMatch(text,/stale/);
 });

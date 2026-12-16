@@ -575,3 +575,4 @@ body:has(#studio) .container{max-width:1440px}
  #studio .check-actions select,.check-actions .btn{height:40px}
  .check-heading kbd{display:none}
 }
+.s-runtime .s-health-warning{font-weight:700;color:var(--text);text-decoration:underline;text-decoration-color:#cf8022;text-underline-offset:3px}

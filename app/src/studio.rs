@@ -7,6 +7,7 @@ use axum::{Json, extract::State, http::StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 pub(crate) mod metrics;
+mod runtime;
 
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -128,7 +129,9 @@ pub async fn browser(
     Json(c): Json<Command>,
 ) -> Result<Json<Value>, ApiError> {
     if matches!(c.action.as_str(), "agents" | "agent") {
-        return Ok(Json(agents(&state.pool, user.id, &c, None).await?));
+        let mut data = agents(&state.pool, user.id, &c, None).await?;
+        runtime::attach(&mut data).await;
+        return Ok(Json(data));
     }
     Ok(Json(run(&state, user.id, None, c).await?))
 }

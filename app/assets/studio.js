@@ -180,7 +180,7 @@
       const page = data.services ? services(data.services) : ["template", "save_template"].includes(cmd.action)
         ? template(data.body, cmd.action === "save_template")
         : data.keys
-          ? agents(data.keys)
+          ? agents(data.keys, data.runtime_unavailable)
           : cmd.action === "list"
             ? portfolio(data.projects)
             : detail(data.projects[0]);
@@ -981,7 +981,32 @@
       row(search, row(el("div", "", group), el("div", "", filter))), grid);
   }
 
-  function agents(keys) {
+  function runtime(k) {
+    if (!Object.hasOwn(k, "runtime")) {
+      return k.release && k.default_model ? [el("div", "s-runtime",
+        el("strong", "", "OpenClaw " + k.release), note("Default model: " + k.default_model),
+        note("Last report: " + k.reported_at))] : [];
+    }
+    const r = k.runtime;
+    if (!r) return [note("OpenClaw · Could not verify status")];
+    const c = r.crons;
+    const days = Math.floor(r.uptime_s / 86400);
+    const up = (days ? days + "d " : "") + Math.floor(r.uptime_s / 3600) % 24 + "h " +
+      Math.floor(r.uptime_s / 60) % 60 + "m";
+    const details = [c.ok + "/" + c.enabled + " crons OK"];
+    if (c.failed) details.push(c.failed + " failed");
+    if (c.skipped) details.push(c.skipped + " skipped");
+    if (c.pending) details.push(c.pending + " unconfirmed");
+    if (c.overdue) details.push(c.overdue + " overdue");
+    return [el("div", "s-runtime",
+      el("strong", "", "OpenClaw " + r.release + " · Online"),
+      note("Default model: " + (r.model || "Not shared")),
+      note("Gateway uptime: " + up),
+      el("small", c.failed || c.overdue ? "s-health-warning" : "", c.enabled ? details.join(" · ") : "No enabled crons"),
+      note("Checked " + new Date(r.checked * 1000).toLocaleString()))];
+  }
+
+  function agents(keys, unavailable) {
     const settings = link("Manage API keys ↗", "");
     settings.href = "/settings";
     const grid = el("div", "s-grid s-directory");
@@ -993,6 +1018,7 @@
     count.setAttribute("aria-live", "polite");
     const out = el("div", "",
       row(el("h1", "", "Agents"), settings),
+      ...(unavailable ? [note("Live OpenClaw status unavailable. Any dated reports below are historical.")] : []),
       row(search, count), grid,
       fold("How agent identity works", el("p", "",
         "Create a key in Settings, then set up its profile here. Revoking a key retires the profile without changing past activity.")),
@@ -1030,10 +1056,7 @@
       const card = box(
         el("div", "s-identity", avatar, el("div", "", heading(name), note(k.role || "Needs setup"))),
         el("p", "", k.body || "Add a name, role and photo to identify this key in project activity."),
-        ...(k.release && k.default_model ? [
-          el("div", "s-runtime", el("strong", "", "OpenClaw " + k.release),
-            note("Default model: " + k.default_model), note("Reported " + k.reported_at)),
-        ] : []),
+        ...runtime(k),
         row(note([k.label, k.prefix].filter(Boolean).join(" · ")), edit),
       );
       cards.push({card, text: [name, k.role, k.label, k.prefix, k.body].join(" ").toLowerCase()});
