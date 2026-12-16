@@ -102,7 +102,7 @@ test("paused checklist items keep guidance and count toward readiness", () => {
   assert.equal(nodes(view, "progress")[0].max, 2);
   nodes(view, "button").find(b => b.value === "paused").onclick();
   assert.deepEqual(nodes(view, "select").map(s => s.value), ["paused"]);
-  assert.ok(nodes(view, "small").some(n => n.children[0] === "Track <links>"));
+  assert.ok(nodes(view, "p").some(n => n.children[0] === "Track <links>"));
 });
 
 test("checklist defaults to remaining work and Show all restores every status", () => {
@@ -138,4 +138,26 @@ test("implementation notes are collapsed in templates and projects", () => {
   assert.equal(notes.length, 1);
   assert.ok(!notes[0].open);
   assert.equal(nodes(notes[0], "p")[0].children[0], "Test <events>");
+});
+
+test("project checklist search preserves status filter, notes and overall progress", () => {
+  ctx.Option = class {};
+  const items = [
+    {category:"SEO",body:"Search",description:"Verify listing",status:"open"},
+    {category:"Analytics",body:"Proxy",implementation_notes:"Check ingestion",status:"done"},
+    {category:"SEO",body:"Other",status:"na"},
+  ];
+  const view = ctx.ui.checklist("project-a", items);
+  const search = nodes(view,"input")[0];
+  const titles = () => nodes(view,"h3").map(n => n.children[0]);
+  assert.deepEqual(titles(), ["Search"]);
+  search.value = "INGESTION";
+  search.oninput();
+  assert.deepEqual(titles(), []);
+  nodes(view,"button").find(b => b.value === "all").onclick();
+  assert.deepEqual(titles(), ["Proxy"]);
+  assert.equal(nodes(view,"progress")[0].max, 2);
+  assert.equal(nodes(view,"progress")[0].value, 1);
+  assert.equal(nodes(ctx.ui.checklist("project-a", items),"input")[0].value, "INGESTION");
+  assert.equal(nodes(ctx.ui.checklist("project-b", items),"input")[0].value, "");
 });
