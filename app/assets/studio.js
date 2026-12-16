@@ -412,6 +412,10 @@
       if (entries.length !== expected) meter.append(note(
         "Partial · " + entries.length + " of " + expected + " days available"));
     }
+    if (entries.length === 1) {
+      meter.append(note(entries[0][0]));
+      return meter;
+    }
     meter.title =
       entries[0]?.[0] +
       " – " +
@@ -431,7 +435,7 @@
       windowRange
         ? 2 + 120 * ((Date.parse(entries[i][0]) - Date.parse(windowRange.start)) / dayMs + .5) /
           (1 + (Date.parse(windowRange.through) - Date.parse(windowRange.start)) / dayMs)
-        : a.length === 1 ? 62 : 2 + (120 * i) / (a.length - 1),
+        : 2 + (120 * i) / (a.length - 1),
       27 - (24 * (n - min)) / range,
     ]);
     if (windowRange) {
@@ -504,15 +508,6 @@
       path.setAttribute("stroke-linejoin", "round");
       svg.append(path);
     }
-    // No invented history: one reading is a point until a second day arrives.
-    if (points.length === 1) {
-      const dot = document.createElementNS(svg.namespaceURI, "circle");
-      dot.setAttribute("cx", points[0][0]);
-      dot.setAttribute("cy", points[0][1]);
-      dot.setAttribute("r", 3);
-      dot.setAttribute("fill", "var(--accent)");
-      svg.append(dot);
-    }
     points.forEach(([x], i) => {
       const hit = document.createElementNS(svg.namespaceURI, "rect");
       const title = document.createElementNS(svg.namespaceURI, "title");
@@ -558,7 +553,7 @@
     for (const provider of ["posthog-us", "posthog-eu", "openseo", "stripe", "listmonk", "directory", "sentry", "mailgun", "google-ads", "postgres"]) {
       const d = p.sources?.[provider]?.snapshot;
       if (!d) continue;
-      const add = (id, label, days, currency) => charts.push({ id, label, days, currency });
+      const add = (id, label, days, currency, balance = false) => charts.push({ id, label, days, currency, balance });
       if (provider === "sentry") {
         add(provider, "Error events", d.events);
       } else if (provider === "mailgun") {
@@ -592,7 +587,7 @@
             const days = Object.fromEntries(rows.map(r => [r.day, r[key]]));
             if (Object.keys(days).length === rows.length)
               add("postgres:" + (name ? name + ":" : "") + key,
-                (name ? name + " · " : "") + key.replaceAll("_", " "), days);
+                (name ? name + " · " : "") + key.replaceAll("_", " "), days, null, name === "Closing");
           }
         }
       }
@@ -620,7 +615,7 @@
     const grid = el("div", "s-metrics");
     for (const c of full ? all : selectedCharts(p, all)) {
       if (c.id !== "listmonk" && c.id !== "directory") {
-        const chart = plot(c.label, c.days, c.currency, full, false, ["sentry", "mailgun", "google-ads"].includes(c.id), c.id.split(":")[0]);
+        const chart = plot(c.label, c.days, c.currency, full, c.balance, ["sentry", "mailgun", "google-ads"].includes(c.id), c.id.split(":")[0]);
         if (c.id === "google-ads" && !full) {
           const ads = p.sources["google-ads"].snapshot;
           chart.append(note(ads.clicks + " clicks · " + ads.impressions + " impressions"));
@@ -1441,7 +1436,7 @@
     if (provider === "postgres") {
       const rows = d?.rows || [];
       body.append(fold("SQL editor",
-        note("Up to 8 queries. Start each additional query with -- report: trials on its own line, then SELECT on the next. Run & save replaces all queries."),
+        note("Up to 8 queries. Start each additional query with -- report: trials on its own line, then SELECT on the next. Name a report Closing for end-of-day balances instead of sums. Run & save replaces all queries."),
         form("query", p.id, [["sql", "Read-only SQL"]], "Run & save", s, {provider})),
         fold("Results · " + rows.length + " rows", table(rows)));
       for (const [name, report] of Object.entries(d?.reports || {}))
