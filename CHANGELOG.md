@@ -1,3 +1,6 @@
+# 2026-12-16 — Built with Django
+- Track public directory size and weekly newsletter membership for Built with Django.
+
 # 2026-12-16 — Built with Bend directory
 - Track the public sitemap count separately from PostgreSQL publication history.
 
