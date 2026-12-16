@@ -371,7 +371,8 @@ img.account-avatar { object-fit: cover; }
 .s-checks .s-row span{flex:1 1 16rem}
 .s-checks button{color:var(--fg-muted);border:0;background:none}
 .s-check-done,.s-check-na{color:var(--fg-muted)}
-.s-check-blocked{color:var(--accent);font-weight:600}
+.s-checks span small{display:block;color:var(--fg-muted);font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:.25rem}
+.s-check-paused,.s-check-blocked{color:var(--accent);font-weight:600}
 #studio input[type=checkbox]{width:1.1rem;height:1.1rem;accent-color:var(--accent);flex:none}
 .s-form input,.s-form textarea,#studio select{display:block;width:100%;margin-top:.25rem;padding:.65rem;background:var(--bg);color:var(--fg);border:1px solid var(--border-strong);border-radius:8px;font:inherit}
 #studio .s-row select{width:auto;padding:.3rem;font-size:.84rem}
@@ -412,7 +413,8 @@ img.account-avatar { object-fit: cover; }
 @media(max-width:680px){.s-large{gap:.6rem}.s-keys{display:block}.s-keys section+section{margin-top:1.2rem}.s-large .s-metric{font-size:1.2rem}}
 #studio .s-template>div{flex-basis:100%}
 #studio .s-template input:first-child{flex:1 1 9rem}
-#studio .s-template input:nth-child(2){flex:3 1 16rem}
+#studio .s-template input:nth-child(2){flex:2 1 11rem}
+#studio .s-template input:nth-child(3){flex:4 1 18rem}
 #studio .s-task+.s-row select{width:auto;max-width:100%;margin:0}
 .s-workspace{display:grid;grid-template-columns:13rem minmax(0,1fr);gap:clamp(1.4rem,4vw,4rem);align-items:start;margin-top:1.6rem}
 .s-tabs{display:grid;gap:.22rem;position:sticky;top:5rem;max-height:calc(100dvh - 6rem);overflow:auto}

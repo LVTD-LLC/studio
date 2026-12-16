@@ -221,7 +221,7 @@
   function form(action, project, fields, label, values = {}, extra = {}) {
     const f = el("form", "s-form");
     for (const [name, title, options] of fields) {
-      const multi = name === "sql" || (name === "body" && action === "log");
+      const multi = name === "description" || name === "sql" || (name === "body" && action === "log");
       const i = document.createElement(
         options ? "select" : multi ? "textarea" : "input",
       );
@@ -238,7 +238,7 @@
       i.required =
         !["external_id", "category", "domain"].includes(name) ||
         action === "cron";
-      if (name === "runner") i.required = false;
+      if (name === "runner" || name === "description") i.required = false;
       if (extra.provider === "github") i.required = name !== "credential";
       i.maxLength =
         name === "sql"
@@ -254,6 +254,7 @@
                 : name === "category"
                   ? 60
                   : name === "runner" ? 100 : 253;
+      if (name === "description") i.maxLength = 1000;
       f.append(el("label", multi ? "s-wide" : "", title, i));
     }
     if (action === "query") f.append(btn("Add query", () => {
@@ -645,10 +646,10 @@
   }
   function template(body, saved) {
     const list = el("div", "s-wide");
-    function add(group = "", item = "") {
-      const field = (title, value, max) => {
+    function add(group = "", item = "", description = "") {
+      const field = (title, value, max, required = true) => {
         const input = el("input", "");
-        input.required = true;
+        input.required = required;
         input.value = value;
         input.placeholder = title;
         input.maxLength = max;
@@ -660,6 +661,7 @@
       const line = row(
         category,
         task,
+        field("Description (optional)", description, 1000, false),
         btn("Remove", () => line.remove()),
       );
       list.append(line);
@@ -678,8 +680,8 @@
       const lines = [...list.children].map((line) =>
         [...line.querySelectorAll("input")].map((i) => i.value.trim()),
       );
-      if (lines.some((pair) => pair.some((x) => !x || x.includes("\t")))) {
-        notice.textContent = "Enter a group and item without tabs.";
+      if (lines.some((pair) => pair.some((x, index) => (!x && index < 2) || x.includes("\t")))) {
+        notice.textContent = "Enter a group and item. No field may contain tabs.";
         notice.scrollIntoView();
         return;
       }
@@ -687,7 +689,7 @@
         return;
       run({
         action: "save_template",
-        body: lines.map((pair) => pair.join("\t")).join("\n"),
+        body: lines.map((pair) => (pair[2] ? pair : pair.slice(0, 2)).join("\t")).join("\n"),
       });
     };
     return el(
@@ -1183,7 +1185,7 @@
       task:"Added a task", assign:"Changed assignment", set:"Changed status",
       log:"Logged an update", cron:"Saved a cron", refresh:"Refreshed data",
       connect:"Connected a source", disconnect:"Disconnected a source", query:"Updated SQL report",
-      checklist:"Added a checklist item", process:"Added a checklist item",
+      checklist:"Saved a checklist item", process:"Saved a checklist item",
       remove:"Removed an item", edit:"Edited project", create:"Created project",
     };
     for (const h of events) {
@@ -1252,6 +1254,11 @@
   }
   const checkFilters = new Map();
   const closedGroups = new Set();
+  const checklistFields = [
+    ["category", "Group"],
+    ["body", "Item"],
+    ["description", "Description (optional)"],
+  ];
   function checklist(id, entries) {
     const count = status => entries.filter(e => e.status === status).length;
     const applicable = entries.length - count("na");
@@ -1293,13 +1300,18 @@
             if (confirm("Remove " + e.body + "?")) run({action: "remove", project: id, entry: e.id});
           });
           remove.setAttribute("aria-label", "Remove " + e.body);
-          group.append(row(el("span", "s-check-" + e.status, e.body), row(select, remove)));
+          const edit = btn("Edit", () => dialog("Edit checklist item",
+            form("checklist", id, checklistFields, "Save changes", e, {entry: e.id})));
+          edit.setAttribute("aria-label", "Edit " + e.body);
+          const title = el("span", "s-check-" + e.status, e.body);
+          if (e.description) title.append(note(e.description));
+          group.append(row(title, row(select, edit, remove)));
         }
         groups.append(group);
       }
       if (!groups.childElementCount) groups.append(note(entries.length ? "No items in this filter." : "Press N to add your first item."));
     }
-    const statuses = [["open","Open"], ["blocked","Blocked"], ["done","In place"], ["na","N/A"]];
+    const statuses = [["open","Open"], ["blocked","Blocked"], ["paused","Paused"], ["done","In place"], ["na","N/A"]];
     for (const [value, label] of [["all","All"], ...statuses]) {
       const button = btn(label + " · " + (value === "all" ? entries.length : count(value)), () => draw(value));
       button.value = value;
@@ -1308,7 +1320,7 @@
     draw(checkFilters.get(id) || "all");
     return el("div", "s-checklist",
       box(row(heading(applicable ? count("done") + " of " + applicable + " in place" : "No applicable items"),
-        note(count("blocked") + " blocked · " + count("na") + " excluded")), applicable ? progress : "", filters),
+        note(count("blocked") + " blocked · " + count("paused") + " paused · " + count("na") + " excluded")), applicable ? progress : "", filters),
       groups);
   }
   function detail(p) {
@@ -1408,10 +1420,7 @@
         checklist: [
           "process",
           "checklist",
-          [
-            ["category", "Group"],
-            ["body", "Item"],
-          ],
+          checklistFields,
           "Add item",
         ],
         crons: [

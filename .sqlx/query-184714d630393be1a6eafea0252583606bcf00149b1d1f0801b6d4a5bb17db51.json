@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entries SET description=$1 WHERE id=$2 AND kind='process'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "184714d630393be1a6eafea0252583606bcf00149b1d1f0801b6d4a5bb17db51"
+}

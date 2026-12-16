@@ -1,3 +1,6 @@
+# 2026-12-16 — Checklist guidance
+- Add editable descriptions to templates and project checklists, plus a Paused status and filter. Existing two-column templates still work.
+
 # 2026-12-14 — Google Ads
 - Scope spend, clicks and impressions to an explicit campaign list per project.
 

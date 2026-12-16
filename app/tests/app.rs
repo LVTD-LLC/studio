@@ -415,7 +415,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(26), "expected migrations 0001..0026");
+    assert_eq!(latest, Some(27), "expected migrations 0001..0027");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -2911,7 +2911,7 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     let p = &json_of(&raw)["projects"][0];
     assert_eq!(p["total"], 33);
     assert!(p["domain"].is_null() && p.get("phase").is_none());
-    let save = json!({"action":"save_template","body":"Launch\tGo live"});
+    let save = json!({"action":"save_template","body":"Launch\tGo live\tCheck DNS\nOld\tNo details"});
     assert_eq!(send(&app, post_cmd(&a, save)).await.0, StatusCode::OK);
     let (_, _, defaults) = send(&app, post_cmd(&b, json!({"action":"template"}))).await;
     assert_eq!(json_of(&defaults)["body"].as_str().unwrap().lines().count(), 33);
@@ -2923,7 +2923,22 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_ne!(p["id"], json_of(&second)["projects"][0]["id"]);
     let id = &p["id"];
-    assert_eq!(json_of(&second)["projects"][0]["total"], 1);
+    let two = &json_of(&second)["projects"][0];
+    assert_eq!(two["total"], 2);
+    let seeded = two["entries"].as_array().unwrap().iter().find(|e| e["body"] == "Go live").unwrap();
+    assert_eq!(seeded["description"], "Check DNS");
+    let pause = json!({"action":"set","project":two["id"],"entry":seeded["id"],"status":"paused"});
+    assert_eq!(send(&app, post_cmd(&a, pause)).await.0, StatusCode::OK);
+    let edit = json!({"action":"checklist","project":two["id"],"entry":seeded["id"],"body":"Launch","description":"Verify production"});
+    assert_eq!(send(&app, post_cmd(&b, edit.clone())).await.0, StatusCode::NOT_FOUND);
+    let (_, _, changed) = send(&app, post_cmd(&a, edit)).await;
+    let updated = &json_of(&changed)["projects"][0];
+    assert_eq!(updated["total"], 2);
+    assert_eq!(updated["ready"], 0);
+    assert!(updated["entries"].as_array().unwrap().iter().any(|e| e["id"] == seeded["id"]
+        && e["description"] == "Verify production"
+        && e["status"] == "paused"
+        && e["category"] == "Launch"));
     let (_, _, raw) =
         send(&app, post_cmd(&a, json!({"action":"task","project":id,"body":"Test","assignee":"owner"}))).await;
     let project = &json_of(&raw)["projects"][0];

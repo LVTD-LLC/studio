@@ -7,6 +7,9 @@ const vm = require("node:vm");
 function element(tag) {
   return {
     tag, children: [], classList: { add() {} },
+    replaceChildren() { this.children = []; },
+    get firstChild() { return this.children[0]; },
+    add(option) { this.append(option); },
     append(...items) { this.children.push(...items); },
     before() {}, setAttribute(k,v) { this[k] = v; },
     get childElementCount() { return this.children.length; },
@@ -24,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics, checklist, template}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -73,4 +76,24 @@ test("health and named SQL charts are independently selectable", () => {
 test("Google Ads spend uses micros rather than Stripe minor units", () => {
   const p = {charts:["google-ads"],sources:{"google-ads":{snapshot:{currency:"USD",micros:{"2026-12-13":1230000}}}}};
   assert.equal(nodes(ctx.ui.metrics(p),"strong")[0].children[0],"$1.23");
+});
+
+test("template renders optional guidance for old and new rows", () => {
+  const view = ctx.ui.template("SEO\tLegacy\nSEO\tSearch\tVerify domain", false);
+  const fields = nodes(view, "input");
+  assert.deepEqual(fields.map(f => f.value), ["SEO", "Legacy", "", "SEO", "Search", "Verify domain"]);
+  assert.equal(fields[2].required, false);
+});
+
+test("paused checklist items keep guidance and count toward readiness", () => {
+  ctx.Option = class { constructor(label, value) { this.value = value; } };
+  const view = ctx.ui.checklist("demo", [
+    {category:"SEO", body:"Directories", description:"Track <links>", status:"paused"},
+    {category:"SEO", body:"Search", status:"done"},
+    {category:"SEO", body:"Bing", status:"na"},
+  ]);
+  assert.equal(nodes(view, "progress")[0].max, 2);
+  nodes(view, "button").find(b => b.value === "paused").onclick();
+  assert.deepEqual(nodes(view, "select").map(s => s.value), ["paused"]);
+  assert.ok(nodes(view, "small").some(n => n.children[0] === "Track <links>"));
 });
