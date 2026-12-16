@@ -1,3 +1,6 @@
+# 2026-12-16 — Agent directory and profiles
+- Compare gateways, models, uptime and cron results in a searchable directory. Open a profile by ID for the full health breakdown, last check and profile editing.
+
 # 2026-12-16 — Project data sources
 - Show metrics, trends and sync times on searchable source cards. Separate setup from connected sources, keep credentials and disconnect actions in dialogs, and group SQL results by report.
 

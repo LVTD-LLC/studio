@@ -6,8 +6,8 @@ const vm = require("node:vm");
 
 function element(tag) {
   return {
-    tag, children: [], classList: { add() {} },
-    replaceChildren() { this.children = []; },
+    tag, value: "", children: [], style: {}, classList: { add() {} },
+    replaceChildren(...items) { this.children = items; },
     get firstChild() { return this.children[0]; },
     add(option) { this.append(option); },
     append(...items) { this.children.push(...items); },
@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics, checklist, template, runtime, sources}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -162,16 +162,32 @@ test("project checklist search preserves status filter, notes and overall progre
   assert.equal(nodes(ctx.ui.checklist("project-b", items),"input")[0].value, "");
 });
 
-test("live runtime overrides old reports and unavailable does not imply online", () => {
-  const agent = {release:"old", default_model:"stale", runtime:null};
-  assert.match(ctx.ui.runtime(agent)[0].children[0], /Could not verify/);
-  agent.runtime = {release:"2026.12.8", uptime_s:90060, model:"openai/example", checked:123,
-    crons:{enabled:4,ok:2,failed:1,pending:1,overdue:1,skipped:0}};
-  const view = ctx.ui.runtime(agent)[0];
-  const text = nodes(view,"small").map(n=>n.children[0]).join(" ");
-  assert.match(text,/1d 1h 1m/);
-  assert.match(text,/2\/4 crons OK · 1 failed · 1 unconfirmed · 1 overdue/);
+const agent = {entry:"one",name:"Sample",role:"Research",body:"Looks for patterns",label:"Team",prefix:"test",
+  release:"old", default_model:"stale", runtime:{release:"2026.12.8", uptime_s:90060,
+  model:"openai/example", checked:123, crons:{enabled:4,ok:2,failed:1,pending:1,overdue:1,skipped:0}}};
+function content(n) {
+  return typeof n === "object" ? [n.textContent, ...(n.children || []).map(content)].join(" ") : n;
+}
+test("agent directory links by ID, even with duplicate names, and never prints key prefixes", () => {
+  const view = ctx.ui.agents([agent,{...agent,entry:"two",runtime:null}],false,"");
+  const links = nodes(view,"a").map(n=>n.href);
+  assert.ok(links.includes("#agents/one") && links.includes("#agents/two"));
+  assert.doesNotMatch(content(view),/test|stale/);
+  const search = nodes(view,"input")[0];
+  search.value="openai";
+  search.oninput();
+  assert.ok(!nodes(view,"a").some(n=>n.href==="#agents/two"));
+});
+test("profile shows all live results without falling back to historical data", () => {
+  const text = content(ctx.ui.agents([agent],false,"one"));
+  for (const value of ["Looks for patterns","2026.12.8","openai/example","1d 1h 1m","Failed","Unconfirmed","Overdue","Skipped","2 of 4"]) {
+    assert.ok(text.includes(value),value);
+  }
   assert.doesNotMatch(text,/stale/);
+  assert.match(content(ctx.ui.agents([{...agent,runtime:null}],false,"one")),/Cannot verify/);
+  assert.doesNotMatch(content(ctx.ui.agents([agent],false,"missing")),/Sample|openai/);
+  const unlinked = {...agent}; delete unlinked.runtime;
+  assert.match(content(ctx.ui.agents([unlinked],true,"one")),/Historical report/);
 });
 
 test("data page separates connected and available sources without rendering credential forms", () => {
