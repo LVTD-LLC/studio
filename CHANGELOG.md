@@ -1,3 +1,6 @@
+# 2026-12-16 — Built with Bend directory
+- Track the public sitemap count separately from PostgreSQL publication history.
+
 # 2026-12-16 — Built with Bend newsletter
 - Allow subscriber counts from Built with Bend’s weekly newsletter list.
 
