@@ -12,9 +12,9 @@ let cached,expires=0;
 function collect(){
   if(Date.now()>=expires){
     expires=Date.now()+60000;
-    cached=Promise.all(devices.map(async ({entry,host,device})=>{
+    cached=Promise.all(devices.map(async ({entry,host,device,local})=>{
       try{
-        const data=await readGateway("wss://"+host,device);
+        const data=local===true ? await require("./local.cjs").readLocal(entry) : await readGateway("wss://"+host,device);
         return [entry,{...data,checked:Math.floor(Date.now()/1000)}];
       }catch{return [entry,null];}
     })).then(rows=>Object.fromEntries(rows));
