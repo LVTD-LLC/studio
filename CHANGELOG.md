@@ -1,3 +1,6 @@
+# 2026-12-16 — Checklist implementation notes
+- Save steps in collapsed notes on checklist items and templates. New projects inherit the template notes.
+
 # 2026-12-16 — Checklist filters
 - Show remaining work by default. Choose Show all to include completed and N/A items.
 

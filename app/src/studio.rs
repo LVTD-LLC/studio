@@ -32,6 +32,8 @@ pub struct Command {
     body: Option<String>,
     /// Optional checklist guidance (1000 bytes). Empty clears on edit.
     description: Option<String>,
+    /// Checklist implementation steps (4000 bytes). Empty clears on edit.
+    implementation_notes: Option<String>,
     category: Option<String>,
     /// Agent executing a cron. Omit on edit to preserve; empty clears.
     runner: Option<String>,
@@ -61,6 +63,7 @@ pub fn tool() -> Value {
         "body",
         "category",
         "description",
+        "implementation_notes",
         "runner",
         "assignee",
         "status",
@@ -75,6 +78,7 @@ pub fn tool() -> Value {
         ("entry", "Use projects[0].entries[].id from show. Check kind before modifying."),
         ("runner", "Agent running the cron, not the editor. Max 100 bytes. Empty clears."),
         ("assignee", "none, owner, or projects[0].assignees[].id from show."),
+        ("implementation_notes", "Checklist steps, 4000 bytes. Empty clears, omit to preserve."),
         ("description", "Checklist guidance, up to 1000 bytes. Empty clears, omit to preserve."),
         ("category", "Group or topic; required schedule and timezone for cron. Max 60 bytes."),
         ("body", "Task/checklist/cron/profile: 300 bytes. Log: 4000 bytes. Template: TSV."),
@@ -104,9 +108,9 @@ pub fn tool() -> Value {
         "Include project except for list, create, agents, agent, template, save_template and service actions. ",
         "services lists account vendors. save_service creates or fully replaces (entry from services) with name, category, body (purpose), HTTPS image, billing, amount_cents, currency (3 letters, default USD), basis (unit or plan). Provide amount for monthly, annual, once, estimate (monthly average) or sponsored (monthly value excluded from spend). Optional for usage; omit for free or unknown. remove_service requires entry. ",
         "create/edit: name and optional domain. task: body, optional assignee. assign: entry and assignee. ",
-        "set: entry and status. remove: entry (task/checklist/cron only). checklist/log: body and optional category. Checklist accepts description; include entry to edit without changing status. ",
+        "set: entry and status. remove: entry (task/checklist/cron only). checklist/log: body and optional category. Checklist accepts description and implementation_notes; include entry to edit without changing status. ",
         "cron: agent jobs only; category and body, optional agent runner, entry to update; inventory only. template reads defaults; save_template replaces ",
-        "them with body (group TAB item [TAB description] per line; empty disables). agents reads your key profile; agent updates it ",
+        "them with body (group TAB item [TAB description [TAB implementation_notes]] per line; empty disables). agents reads your key profile; agent updates it ",
         "with name, role, body and HTTPS image. refresh/disconnect: provider. query: provider postgres and sql ",
         "(day plus numeric columns for graphs). connect: provider, credential, external_id (project ID, optional ",
         "Stripe account, GitHub owner/repo or approved postgres or listmonk alias). Sentry: org-slug:numeric-project-id and read token. Mailgun US: sending domain and stats key. Google Ads: customer:campaign1,campaign2 numeric IDs and JSON credential with email, rsa_hex (PKCS1 DER), developer_token, manager. Listmonk credential: API username:token. Include sql for postgres. Directory: approved alias, no credential. Public GitHub needs no token. github_repos lists installed repositories. connect_app: provider github, project and external_id from github_repos, no credential."
@@ -253,6 +257,9 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
                     if let Some(text) = parts.next().filter(|s| !s.is_empty()) {
                         field(Some(text), 1000)?;
                     }
+                    if let Some(text) = parts.next().filter(|s| !s.is_empty()) {
+                        field(Some(text), 4000)?;
+                    }
                     if parts.next().is_some() {
                         return Err(invalid());
                     }
@@ -283,7 +290,7 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
                 }
                 if c.action == "create" {
                     let p=sqlx::query_scalar!("INSERT INTO projects(owner_id,name,domain) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id",owner,name,domain).fetch_optional(&mut *tx).await?.ok_or_else(||Status(StatusCode::CONFLICT,"Domain already exists.".into()))?;
-                    sqlx::query!("INSERT INTO entries(project_id,kind,category,body,description) SELECT $1,'process',split_part(line,chr(9),1),split_part(line,chr(9),2),split_part(line,chr(9),3) FROM unnest(string_to_array(coalesce((SELECT body FROM checklist_templates WHERE owner_id=$3),$2),chr(10))) WITH ORDINALITY AS t(line,n) ORDER BY n",p,include_str!("processes.tsv").trim(),owner).execute(&mut *tx).await?;
+                    sqlx::query!("INSERT INTO entries(project_id,kind,category,body,description,implementation_notes) SELECT $1,'process',split_part(line,chr(9),1),split_part(line,chr(9),2),split_part(line,chr(9),3),split_part(line,chr(9),4) FROM unnest(string_to_array(coalesce((SELECT body FROM checklist_templates WHERE owner_id=$3),$2),chr(10))) WITH ORDINALITY AS t(line,n) ORDER BY n",p,include_str!("processes.tsv").trim(),owner).execute(&mut *tx).await?;
 
                     id = Some(p);
                 } else {
@@ -379,6 +386,20 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
             .execute(&mut *tx)
             .await?;
         }
+        if let Some(text) = c.implementation_notes.as_deref() {
+            if !matches!(c.action.as_str(), "checklist" | "process") {
+                return Err(invalid());
+            }
+            let implementation_notes = if text.trim().is_empty() { "" } else { field(Some(text), 4000)? };
+            // Only reached after an owner-scoped insert or update locked the row.
+            sqlx::query!(
+                "UPDATE entries SET implementation_notes=$1 WHERE id=$2 AND kind='process'",
+                implementation_notes,
+                entry.ok_or_else(invalid)?
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
         if let Some(runner) = c.runner.as_deref() {
             if c.action != "cron" {
                 return Err(invalid());
@@ -456,9 +477,9 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
  FROM agents a JOIN api_keys k ON k.id=a.key_id WHERE k.user_id=$1) END,
  'entries',CASE WHEN $2::uuid IS NOT NULL THEN
  (SELECT jsonb_agg(x ORDER BY x.created DESC) FROM
- (SELECT id,kind,category,body,description,status,created,actor,runner,
+ (SELECT id,kind,category,body,description,implementation_notes,status,created,actor,runner,
  CASE WHEN assigned_owner THEN 'owner' ELSE coalesce(assigned_agent::text,'none') END AS assignee FROM entries WHERE project_id=p.id AND kind!='log'
- UNION ALL (SELECT id,kind,category,body,description,status,created,actor,runner,
+ UNION ALL (SELECT id,kind,category,body,description,implementation_notes,status,created,actor,runner,
  CASE WHEN assigned_owner THEN 'owner' ELSE coalesce(assigned_agent::text,'none') END AS assignee FROM entries WHERE project_id=p.id AND kind='log' ORDER BY created DESC LIMIT 20 OFFSET $3)) x) END,
  'sources',(SELECT jsonb_object_agg(provider,jsonb_build_object('id',external_id,'sql',CASE WHEN $2::uuid IS NOT NULL THEN statement END,'snapshot',snapshot,'synced',synced)) FROM connections WHERE project_id=p.id)
  )::text as "doc!" FROM projects p LEFT JOIN entries e ON e.project_id=p.id AND e.kind!='log'
