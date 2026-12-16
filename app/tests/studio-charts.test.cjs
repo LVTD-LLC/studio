@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics, checklist, template, runtime}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics, checklist, template, runtime, sources}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -172,4 +172,29 @@ test("live runtime overrides old reports and unavailable does not imply online",
   assert.match(text,/1d 1h 1m/);
   assert.match(text,/2\/4 crons OK · 1 failed · 1 unconfirmed · 1 overdue/);
   assert.doesNotMatch(text,/stale/);
+});
+
+test("data page separates connected and available sources without rendering credential forms", () => {
+  const view = ctx.ui.sources({id:"one", sources:{
+    github:{id:"team/repo", snapshot:{mode:"push"}},
+    "posthog-us":{id:"123",snapshot:null},
+    directory:{id:"example",synced:"2026-12-15T00:00:00Z",snapshot:{listed:{"2026-12-14":40,"2026-12-15":42}}},
+  }});
+  assert.equal(nodes(view,"form").length,0);
+  assert.equal(nodes(view,"h3").length,3);
+  assert.equal(nodes(view,"button").filter(b => b.children[0]==="Refresh").length,2);
+  assert.ok(nodes(view,"strong").some(n => n.children[0]==="42"));
+  assert.equal(nodes(view,"button").some(b => b.children[0]==="Disconnect"),false);
+  nodes(view,"button").find(b => b.children[0]==="Available").onclick();
+  const names = nodes(view,"h3").map(n => n.children[0]);
+  assert.ok(names.includes("PostHog · EU") && !names.includes("PostHog · US"));
+  assert.equal(names.length,8);
+});
+
+test("data page offers setup on empty projects and keeps SQL reports separate", () => {
+  assert.equal(nodes(ctx.ui.sources({id:"empty"}),"h3").length,11);
+  const view = ctx.ui.sources({id:"sql",sources:{postgres:{id:"db",sql:"SELECT 1",
+    snapshot:{rows:[{a:1}],reports:{trials:{rows:[{b:2}]}}}}}});
+  assert.equal(nodes(view,"table").length,2);
+  assert.equal(nodes(view,"textarea")[0].value,"SELECT 1");
 });
