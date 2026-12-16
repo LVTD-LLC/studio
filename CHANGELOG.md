@@ -1,3 +1,6 @@
+# 2026-12-16 — Browse Awesome newsletter
+- Allow Studio to read subscriber counts from Browse Awesome’s weekly newsletter list.
+
 # 2026-12-16 — Private agent connections
 - Read loopback-only Gateways through isolated per-agent Unix sockets without opening network ports.
 
