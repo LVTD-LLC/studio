@@ -20,7 +20,6 @@
     return b;
   };
   const date = (t) => new Date(t).toLocaleString();
-  const providers = ["posthog-us", "posthog-eu", "openseo", "stripe"];
   const notice = el("p", "s-error");
   notice.setAttribute("role", "alert");
   root.before(notice);
@@ -187,6 +186,13 @@
       const oldTasks = [...root.querySelectorAll(".s-task input")];
       const index = oldTasks.findIndex(c => c.dataset.entry === cmd.entry);
       root.replaceChildren(page);
+      if (cmd.action === "query") {
+        const report = root.querySelector(".data-postgres");
+        if (report) {
+          for (const section of report.querySelectorAll("details")) section.open = true;
+          report.scrollIntoView({block:"start"});
+        }
+      }
       if (parts()[1] === "tasks") {
         root.inert = false;
         const checks = [...root.querySelectorAll(".s-task input")];
@@ -1098,135 +1104,183 @@
     picker.append(load, status);
     return picker;
   }
-  function sources(p) {
-    const names = {
-      "posthog-us": "PostHog · US", "posthog-eu": "PostHog · EU",
-      "google-ads": "Google Ads", mailgun: "Mailgun", sentry: "Sentry", directory: "Directory", listmonk: "Listmonk", github: "GitHub", postgres: "PostgreSQL", stripe: "Stripe", openseo: "OpenSEO",
-    };
-    const connected = Object.entries(p.sources || {});
-    const out = el("div", "", heading("Integrations · " + connected.length));
-    if (!connected.length) out.append(note("Connect a service below to see metrics and sync times."));
-    for (const [provider, s] of connected) {
-      const stamp = el("time", "", s.synced ? "Last sync · " + date(s.synced) : "Pending first sync");
-      if (s.synced) stamp.dateTime = s.synced;
-      const card = box(
-        row(el("strong", "", s.snapshot?.mode === "app" ? "GitHub App" : names[provider] || provider), stamp),
-        row(
-          s.snapshot?.mode === "push" ? note("Published by GitHub Actions") : btn("Refresh", () =>
-            run({ action: "refresh", project: p.id, provider }),
-          ),
-          btn("Disconnect", () => {
-            if (confirm("Remove credential and metrics?"))
-              run({ action: "disconnect", project: p.id, provider });
-          }),
-        ),
-      );
-      if (provider === "listmonk" && s.snapshot)
-        card.append(note(s.id + " · " + Object.entries(s.snapshot.confirmed).sort().at(-1)[1] +
-          " confirmed · " + s.snapshot.pending + " unconfirmed"));
-      if (provider === "github")
-        card.append(link(s.id + " · View shipped work", p.id + "/shipped"));
-      if (provider === "sentry" && s.snapshot) {
-        const [date, count] = Object.entries(s.snapshot.events).sort().at(-1);
-        card.append(note(s.id + " · " + date + " · " + count + " events across " + s.snapshot.issues[date] + " issues"));
-      }
-      if (provider === "google-ads" && s.snapshot)
-        card.append(note(s.id + " · " + s.snapshot.timezone + " · " + s.snapshot.clicks +
-          " clicks · " + s.snapshot.impressions + " impressions · 30 days through " +
-          Object.keys(s.snapshot.micros).sort().at(-1)));
-      if (provider === "mailgun" && s.snapshot)
-        card.append(note(s.id + " · Outgoing messages accepted for sending, not confirmed deliveries."));
-      if (provider === "postgres")
-        card.append(
-          note("Up to 8 queries. Start each additional query with a separate line like -- report: trials followed by your SELECT on the next line. Run & save replaces the full set."),
-          form("query", p.id, [["sql", "Read-only SQL"]], "Run & save", s, {
-            provider,
-          }),
-          table(s.snapshot?.rows || []),
-          ...Object.entries(s.snapshot?.reports || {}).map(([name, r]) => fold(name, table(r.rows))),
-        );
-      out.append(card);
+  // Inline symbols keep project and provider information off external icon services.
+  const analyticsSource = ["Product analytics", "Pageviews", "Project ID", "Personal API key",
+    "M4 20V12M10 20V4M16 20V9M22 20V15"];
+  const sourceTypes = {
+    "posthog-us": ["PostHog · US", ...analyticsSource],
+    "posthog-eu": ["PostHog · EU", ...analyticsSource],
+    openseo: ["OpenSEO", "Organic search", "Clicks and impressions", "Project ID", "Basic authorization header",
+      "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6"],
+    github: ["GitHub", "Development", "Merged pull requests and default-branch commits", "Repository URL · https://github.com/owner/repo", "Token · optional for public repos",
+      "M6 8v9M18 8v1q0 4-6 4t-6 4M9 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0"],
+    stripe: ["Stripe", "Revenue", "Payments and net amounts by currency", "Account ID · optional for single accounts", "Restricted key with Charges read access",
+      "M2 5h20v14H2zM2 10h20M6 15h4"],
+    listmonk: ["Listmonk", "Newsletter", "Confirmed and pending subscribers", "Approved newsletter alias", "List-read API username:token · not an admin password",
+      "M15 21v-2a6 6 0 0 0-12 0v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q6 3 0 6M18 14q4 1 4 6"],
+    mailgun: ["Mailgun", "Email", "Outgoing messages accepted for sending, not confirmed deliveries", "Sending domain · mg.example.com", "Stats API key · US region",
+      "M2 5h20v14H2zM2 6l10 8L22 6"],
+    directory: ["Directory", "Catalog", "Public project listings from an approved sitemap", "Approved directory alias", "",
+      "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"],
+    sentry: ["Sentry", "Reliability", "Error events and distinct issues", "Organization slug:project ID · team:123", "Read token",
+      "M2 12h5l3-9 4 18 3-9h5"],
+    "google-ads": ["Google Ads", "Advertising", "Spend, clicks and impressions for selected campaigns", "Customer ID:campaign ID,campaign ID · digits without hyphens", "Read-only service account JSON: email, rsa_hex (PKCS#1 DER), developer_token, manager ID as manager",
+      "M3 9h5l12-5v16L8 15H3zM6 15l2 6h4l-2-5M8 9v6"],
+    postgres: ["PostgreSQL", "Database", "Up to eight read-only SQL reports", "Approved target alias", "Dedicated read-only password",
+      "M3 6a9 4 0 1 0 18 0 9 4 0 1 0-18 0M3 6v12a9 4 0 0 0 18 0V6M3 12a9 4 0 0 0 18 0"],
+  };
+
+  function sourceIcon(path) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const symbol = document.createElementNS(svg.namespaceURI, "path");
+    symbol.setAttribute("d", path);
+    svg.append(symbol);
+    return svg;
+  }
+
+  function sourceDialog(p, provider) {
+    const [name, , description, identifier, credential] = sourceTypes[provider];
+    const current = p.sources?.[provider];
+    const fields = [["external_id", identifier]];
+    if (credential) fields.push(["credential", credential]);
+    const panel = el("div", "data-editor", el("p", "", description + "."));
+    if (provider === "github") panel.append(githubPicker(p));
+    if (provider === "postgres") {
+      fields.push(["sql", "SELECT statement"]);
+      panel.append(note("Return up to 366 rows. Use day and numeric columns for charts. SQL and results are visible to agents."));
     }
-    out.append(
-      heading("Add or replace a connection"),
-      fold("GitHub",
-        note(
-          "Merged pull requests and default-branch commits · daily at 04:00 UTC. Choose an installed repository or enter a URL manually.",
-        ),
-        githubPicker(p),
-        form(
-          "connect",
-          p.id,
-          [
-            ["external_id", "Repository · https://github.com/owner/repo"],
-            ["credential", "Token · optional for public repos"],
-          ],
-          "Connect GitHub",
-          p,
-          { provider: "github" },
-        ),
-      ),
-      fold("Directory",
-        note("Count unique public /projects/ listings from an approved sitemap daily. No database credentials needed."),
-        form("connect", p.id, [["external_id", "Approved directory alias"]],
-          "Connect directory", p, { provider: "directory" }),
-      ),
-      fold("Google Ads",
-        note("Spend, clicks and impressions for selected campaigns only. 30 account-local days ending two days ago. Use a read-only service account."),
-        form("connect", p.id, [["external_id", "Customer ID:campaign ID,campaign ID (digits without hyphens)"],
-          ["credential", "JSON: email, rsa_hex (PKCS#1 DER), developer_token, manager ID as manager"]],
-          "Connect Google Ads", p, {provider: "google-ads"})),
-      fold("Sentry",
-        note("Daily error events and distinct issues. Last 30 complete UTC days."),
-        form("connect", p.id, [["external_id", "Organization slug:project ID (e.g. team:123)"],
-          ["credential", "Read token"]], "Connect Sentry", p, {provider: "sentry"})),
-      fold("Mailgun",
-        note("Daily outgoing messages accepted for sending. US region · last 30 complete UTC days."),
-        form("connect", p.id, [["external_id", "Sending domain (e.g. mg.example.com)"],
-          ["credential", "Stats API key"]], "Connect Mailgun", p, {provider: "mailgun"})),
-      fold("Listmonk",
-        note("Daily confirmed subscriber count at 04:00 UTC. History starts on connection. Use a list-read API user, not an admin password."),
-        form("connect", p.id, [
-          ["external_id", "Approved newsletter alias"],
-          ["credential", "API username:token"],
-        ], "Connect Listmonk", p, { provider: "listmonk" }),
-      ),
-      fold("PostHog, OpenSEO or Stripe",
-        note(
-          "PostHog: project ID and personal key. OpenSEO: project ID and Basic header. Stripe: restricted Charges read key; leave ID blank for single account. Sync daily at 04:00 UTC.",
-        ),
-        form(
-          "connect",
-          p.id,
-          [
-            ["provider", "Source", providers],
-            ["external_id", "Project or account ID"],
-            ["credential", "Credential"],
-          ],
-          "Connect",
-          p,
-        ),
-      ),
-      fold("PostgreSQL",
-        note(
-          "Use an approved target and a dedicated read-only password. Return up to 366 rows. For charts, return one day per row as day plus numeric columns. SQL and results are visible to your agents.",
-        ),
-        form(
-          "connect",
-          p.id,
-          [
-            ["external_id", "Target alias"],
-            ["credential", "Password"],
-            ["sql", "SELECT statement"],
-          ],
-          "Connect & run",
-          p,
-          { provider: "postgres" },
-        ),
-      ),
-    );
+    const setup = form("connect", p.id, fields, current ? "Replace connection" : "Connect " + name, p, {provider});
+    if (current) {
+      panel.append(fold("Replace connection", setup));
+      const disconnect = btn("Disconnect", () => {
+        if (confirm("Disconnect " + name + " from " + p.name + " and remove its credential and metrics?"))
+          run({action:"disconnect", project:p.id, provider});
+      });
+      disconnect.classList.add("tpl-remove");
+      panel.append(disconnect);
+    } else panel.append(setup);
+    dialog((current ? "Manage " : "Connect ") + name, panel);
+  }
+
+  function sourceReport(p, provider, s, charts) {
+    const d = s.snapshot;
+    const body = el("div", "data-body");
+    if (provider === "postgres") {
+      const rows = d?.rows || [];
+      body.append(fold("SQL editor",
+        note("Up to 8 queries. Start each additional query with -- report: trials on its own line, then SELECT on the next. Run & save replaces all queries."),
+        form("query", p.id, [["sql", "Read-only SQL"]], "Run & save", s, {provider})),
+        fold("Results · " + rows.length + " rows", table(rows)));
+      for (const [name, report] of Object.entries(d?.reports || {}))
+        body.append(fold(name + " · " + report.rows.length + " rows", table(report.rows)));
+      return body;
+    }
+    if (!d) return el("p", "data-body", "Waiting for the first sync.");
+    const meters = el("div", "s-metrics");
+    const gauge = provider === "directory" || provider === "listmonk";
+    for (const c of charts) {
+      if (!c.days || c.id.split(":")[0] !== provider) continue;
+      const n = Math.min(30, Object.keys(c.days).length);
+      const label = c.label + (gauge ? " · latest" : n ? " · " + n + "d" : "");
+      const meter = plot(label, c.days, c.currency, null, gauge, ["sentry","google-ads"].includes(provider));
+      meter.querySelector?.("svg")?.setAttribute("preserveAspectRatio", "none");
+      meters.append(meter);
+    }
+    if (meters.childElementCount) body.append(meters);
+    if (provider === "github") body.append(link("View shipped work →", p.id + "/shipped"));
+    if (provider === "listmonk") body.append(note(d.pending + " unconfirmed"));
+    if (provider === "mailgun") body.append(note("Accepted for sending, not confirmed deliveries."));
+    if (provider === "openseo" && !d.series) body.append(note(d.clicks + " clicks · " + d.impressions + " impressions"));
+    if (provider === "sentry") {
+      const latest = Object.keys(d.events || {}).sort().at(-1);
+      if (latest) body.append(note(latest + " · " + d.events[latest] + " events across " + d.issues[latest] + " issues"));
+    }
+    if (provider === "google-ads") body.append(note(d.clicks + " clicks · " + d.impressions +
+      " impressions · 30 days through " + Object.keys(d.micros).sort().at(-1) + " · " + d.timezone));
+    return body;
+  }
+
+  function sources(p) {
+    const sources = p.sources || {};
+    const types = Object.keys(sourceTypes);
+    const connected = types.filter(k => sources[k]);
+    const available = types.filter(k => !sources[k]);
+    const grid = el("div", "data-grid");
+    const search = el("input", "");
+    search.type = "search";
+    search.placeholder = "Search sources…";
+    search.setAttribute("aria-label", "Search sources");
+    const tabs = el("div", "data-tabs");
+    const legend = el("p", "data-legend");
+    const out = el("div", "project-data", el("div", "data-tools", tabs, search), legend, grid);
+    // Keep SQL results as tables. Arbitrary numeric columns are not necessarily additive.
+    const chartSources = {...sources};
+    delete chartSources.postgres;
+    const charts = catalog({...p, sources: chartSources});
+    let showing = connected.length ? connected : available;
+    const cards = new Map();
+    function card(provider) {
+      const [name, area, description, , , icon] = sourceTypes[provider];
+      const s = sources[provider];
+      const title = s?.snapshot?.mode === "app" ? "GitHub App" : name;
+      const identity = el("div", "data-id", sourceIcon(icon),
+        el("div", "", el("h3", "", title), note(s?.id || area)));
+      const manage = btn(s ? "Manage" : "Connect", () => sourceDialog(p, provider));
+      manage.setAttribute("aria-label", (s ? "Manage " : "Connect ") + name);
+      const item = el("section", "data-card data-" + provider, identity);
+      if (!s) {
+        item.append(el("p", "data-body", description), manage);
+        return item;
+      }
+      const stamp = el("time", s.synced ? "data-synced" : "data-pending",
+        s.synced ? "Synced " + date(s.synced) : "Pending first sync");
+      if (s.synced) {
+        stamp.dateTime = s.synced;
+        stamp.title = date(s.synced);
+        stamp.textContent = "Synced " + new Date(s.synced).toLocaleString(undefined,
+          {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
+      }
+      const actions = el("div", "data-actions");
+      if (s.snapshot?.mode === "push") actions.append(note("Published by GitHub Actions"));
+      else {
+        const refresh = btn("Refresh", () => run({action:"refresh", project:p.id, provider}));
+        refresh.setAttribute("aria-label", "Refresh " + name);
+        actions.append(refresh);
+      }
+      actions.append(manage);
+      item.append(sourceReport(p, provider, s, charts), el("footer", "", stamp, actions));
+      return item;
+    }
+    function draw() {
+      const term = (search.value || "").trim().toLowerCase();
+      grid.replaceChildren();
+      const selected = showing === connected ? "connected" : "available";
+      legend.textContent = showing === connected
+        ? "Trends compare the last 7 days of data with the previous 7. Sync times are local."
+        : "Connect a source to see its metrics here and on the project overview.";
+      for (const b of tabs.children) b.setAttribute("aria-pressed", String(b.value === selected));
+      for (const key of showing) {
+        if (![...sourceTypes[key].slice(0,3), sources[key]?.id].join(" ").toLowerCase().includes(term)) continue;
+        if (!cards.has(key)) cards.set(key, card(key));
+        grid.append(cards.get(key));
+      }
+      if (!grid.childElementCount)
+        grid.append(el("p", "tpl-empty", term ? "No matches in this view." : showing === connected ?
+          "Choose an available source to start tracking this project." : "All sources are connected."));
+    }
+    for (const [label, items] of [["Connected", connected], ["Available", available]]) {
+      const button = btn(label, () => { showing = items; search.value = ""; draw(); });
+      button.value = label.toLowerCase();
+      button.append(note(String(items.length)));
+      tabs.append(button);
+    }
+    search.oninput = draw;
+    draw();
     return out;
   }
+
   // Render the supported Markdown subset as text nodes, never untrusted HTML.
   function markdown(body) {
     const block = el("div", "s-md");
@@ -1512,6 +1566,16 @@
       if (count) a.append(note(count));
       nav.append(a);
     }
+    if (page === "data" || page === "checklist") {
+      const switcher = el("select", "check-nav");
+      switcher.setAttribute("aria-label", "Project section");
+      for (const [path, , label] of [["", "", "Overview"], ...tabs, ["edit", "", "Edit project"]])
+        switcher.add(new Option(label, path));
+      switcher.value = page;
+      switcher.onchange = () => go(id + (switcher.value ? "/" + switcher.value : ""));
+      workspace.classList.add("check-workspace");
+      nav.append(switcher);
+    }
     if (page === "charts") {
       out.append(chartEditor(p));
       return shell;
@@ -1596,14 +1660,6 @@
     if (kind === "process") {
       const create = shortcut("n", btn("+ Add item", add));
       create.classList.add("btn-primary");
-      const switcher = el("select", "check-nav");
-      switcher.setAttribute("aria-label", "Project section");
-      for (const [path, , label] of [["", "", "Overview"], ...tabs, ["edit", "", "Edit project"]])
-        switcher.add(new Option(label, path));
-      switcher.value = page;
-      switcher.onchange = () => go(id + (switcher.value ? "/" + switcher.value : ""));
-      workspace.classList.add("check-workspace");
-      nav.append(switcher);
       out.append(el("div", "check-heading", out.firstChild, create), checklist(id, entries));
       return shell;
     }
