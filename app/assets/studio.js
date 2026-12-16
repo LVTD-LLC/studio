@@ -320,7 +320,14 @@
     const from = input("From", saved.from || iso(today - 30 * dayMs));
     const to = input("Through", saved.to || end);
     const controls = row(from, to);
-    const charts = el("div", "");
+    const charts = el("div", "overview-plots");
+    const layout = btn("Full width", () => {
+      const wide = charts.classList.toggle("overview-wide");
+      layout.textContent = wide ? "Two columns" : "Full width";
+    });
+    const dates = new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
+    const info = fold("About dates", el("p", "",
+      "Charts use complete UTC days. Search Console uses Pacific time and may lag. Google Ads uses the account time zone. Subscriber and directory snapshots include today unless you set custom dates."));
     const caption = note("");
     caption.setAttribute("aria-live", "polite");
     function draw() {
@@ -343,21 +350,26 @@
         return;
       }
       ranges.set(p.id, {preset, from: from.value, to: to.value});
-      caption.textContent = start + " – " + through + " · Complete days (UTC, Search Console Pacific, Ads account-local) · Search data may lag" + ((p.sources?.listmonk || p.sources?.directory) && preset !== "custom" ? " · Snapshot counts include today" : "");
+      caption.textContent = dates.formatRange(new Date(start), new Date(through));
       charts.replaceChildren(metrics(p, { start, through, preset }));
     }
     picker.onchange = from.onchange = to.onchange = draw;
     draw();
-    return box(row(heading("At a glance"), picker), controls, caption, charts);
+    return el("section", "overview",
+      el("div", "overview-tools", caption, info, layout, picker), controls, charts);
   }
 
-  function plot(label, days, currency, windowRange, gauge = false, risk = false) {
+  function plot(label, days, currency, windowRange, gauge = false, risk = false, provider) {
     const all = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
     const entries = windowRange
       ? all.filter(([day]) => day >= windowRange.start && day <= windowRange.through)
       : all.slice(-30);
+    const cls = windowRange ? "s-metric data-" + provider : "s-metric";
+    const titleRow = windowRange
+      ? el("div", "overview-label", el("h3", "", label), note(sourceTypes[provider][0]))
+      : note(label);
     if (!entries.length)
-      return el("div", "s-metric", note(label), note("No data in this range"));
+      return el("div", cls, titleRow, note("No data in this range"));
     const a = entries.map(([, n]) => n);
     const fmt = currency
       ? new Intl.NumberFormat(undefined, { style: "currency", currency })
@@ -388,8 +400,8 @@
             : format(Math.abs(diff)));
     const meter = el(
       "div",
-      "s-metric",
-      note(label),
+      cls,
+      titleRow,
       el(
         "div",
         "",
@@ -400,7 +412,7 @@
     if (windowRange) {
       const { start, through } = windowRange;
       const expected = 1 + (Date.parse(through) - Date.parse(start)) / dayMs;
-      meter.append(note(entries.length === expected ? expected + (expected === 1 ? " day" : " days") :
+      if (entries.length !== expected) meter.append(note(
         "Partial · " + entries.length + " of " + expected + " days available"));
     }
     meter.title =
@@ -428,28 +440,56 @@
     if (windowRange) {
       const count = 1 + (Date.parse(windowRange.through) - Date.parse(windowRange.start)) / dayMs;
       const baseline = 27 - (24 * -min) / range;
+      const bars = new Map();
       points.forEach(([x, y], i) => {
         const bar = document.createElementNS(svg.namespaceURI, "rect");
         const width = Math.min(12, 96 / count);
+        bar.setAttribute("opacity", "0.78");
         bar.setAttribute("x", x - width / 2);
         bar.setAttribute("width", width);
         bar.setAttribute("y", Math.min(y, baseline));
         bar.setAttribute("height", Math.max(.25, Math.abs(y - baseline)));
-        bar.setAttribute("fill", "var(--accent)");
+        bars.set(entries[i][0], bar);
         const title = document.createElementNS(svg.namespaceURI, "title");
         title.textContent = entries[i][0] + " · " + format(a[i]);
         bar.append(title);
         svg.append(bar);
       });
       const readout = note("");
+      const boundsLabel = format(Math.min(...a)) + " – " + format(Math.max(...a));
+      const scale = note("Daily range: " + boundsLabel);
+      let cursor = count - 1, active;
+      svg.setAttribute("role", "slider");
+      svg.setAttribute("tabindex", "0");
+      svg.setAttribute("aria-valuemin", "0");
+      svg.setAttribute("aria-valuemax", count - 1);
+      const inspect = (index, visible = true) => {
+        cursor = Math.max(0, Math.min(count - 1, index));
+        const day = iso(Date.parse(windowRange.start) + cursor * dayMs);
+        const value = day + " · " + (Object.hasOwn(days, day) ? format(days[day]) : "No data");
+        active?.setAttribute("opacity", "0.78");
+        active = bars.get(day);
+        active?.setAttribute("opacity", visible ? "1" : "0.78");
+        svg.setAttribute("aria-valuenow", cursor);
+        svg.setAttribute("aria-valuetext", value);
+        readout.textContent = visible ? value : "";
+        scale.hidden = visible;
+      };
+      inspect(cursor, false);
+      svg.onfocus = () => inspect(cursor);
+      svg.onblur = () => inspect(cursor, false);
+      svg.onkeydown = (event) => {
+        const offsets = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, Home:-count, End:count};
+        if (!Object.hasOwn(offsets, event.key)) return;
+        event.preventDefault();
+        inspect(cursor + offsets[event.key]);
+      };
       svg.onpointermove = (event) => {
         const bounds = svg.getBoundingClientRect();
-        const index = Math.floor(((event.clientX - bounds.left) * 124 / bounds.width - 2) * count / 120);
-        const day = iso(Date.parse(windowRange.start) + Math.max(0, Math.min(count - 1, index)) * dayMs);
-        readout.textContent = day + " · " + (Object.hasOwn(days, day) ? format(days[day]) : "No data");
+        inspect(Math.floor(((event.clientX - bounds.left) * 124 / bounds.width - 2) * count / 120));
       };
-      svg.onpointerleave = () => { readout.textContent = ""; };
-      meter.append(svg, row(note(windowRange.start), readout, note(windowRange.through)));
+      svg.onpointerleave = () => inspect(cursor, document.activeElement === svg);
+      meter.append(svg, el("div", "overview-axis", note(windowRange.start), scale, readout, note(windowRange.through)));
       return meter;
     }
     for (const [line, color] of [
@@ -583,7 +623,7 @@
     const grid = el("div", "s-metrics");
     for (const c of full ? all : selectedCharts(p, all)) {
       if (c.id !== "listmonk" && c.id !== "directory") {
-        const chart = plot(c.label, c.days, c.currency, full, false, ["sentry", "mailgun", "google-ads"].includes(c.id));
+        const chart = plot(c.label, c.days, c.currency, full, false, ["sentry", "mailgun", "google-ads"].includes(c.id), c.id.split(":")[0]);
         if (c.id === "google-ads" && !full) {
           const ads = p.sources["google-ads"].snapshot;
           chart.append(note(ads.clicks + " clicks · " + ads.impressions + " impressions"));
@@ -601,7 +641,7 @@
         through: iso(Date.parse(full.through) + dayMs),
       } : full;
       const label = c.id === "listmonk" ? "Confirmed subscribers" : c.label;
-      grid.append(plot(full ? label + " · latest in range" : c.label, c.days, null, range, true));
+      grid.append(plot(full ? label + " · latest in range" : c.label, c.days, null, range, true, false, c.id));
     }
     if (full || !p.charts) {
       for (const [provider, s] of Object.entries(p.sources || {})) {
@@ -1566,12 +1606,12 @@
       if (count) a.append(note(count));
       nav.append(a);
     }
-    if (page === "data" || page === "checklist") {
+    if (!page || page === "data" || page === "checklist") {
       const switcher = el("select", "check-nav");
       switcher.setAttribute("aria-label", "Project section");
       for (const [path, , label] of [["", "", "Overview"], ...tabs, ["edit", "", "Edit project"]])
         switcher.add(new Option(label, path));
-      switcher.value = page;
+      switcher.value = page || "";
       switcher.onchange = () => go(id + (switcher.value ? "/" + switcher.value : ""));
       workspace.classList.add("check-workspace");
       nav.append(switcher);

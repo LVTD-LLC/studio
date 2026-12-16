@@ -198,3 +198,17 @@ test("data page offers setup on empty projects and keeps SQL reports separate", 
   assert.equal(nodes(view,"table").length,2);
   assert.equal(nodes(view,"textarea")[0].value,"SELECT 1");
 });
+
+test("overview identifies sources and lets keyboard users inspect missing days", () => {
+  const view = ctx.ui.metrics({sources:{openseo:{snapshot:{series:{
+    Clicks:{"2026-12-10":5,"2026-12-12":0}
+  }}}}}, {preset:"custom",start:"2026-12-10",through:"2026-12-12"});
+  assert.ok(nodes(view,"small").some(n => n.children.includes("OpenSEO")));
+  const chart = nodes(view,"svg")[0];
+  assert.equal(chart.tabindex, "0");
+  chart.onkeydown({key:"End",preventDefault(){}});
+  assert.match(chart["aria-valuetext"], /2026-12-12 · 0$/);
+  chart.onkeydown({key:"ArrowLeft",preventDefault(){}});
+  assert.match(chart["aria-valuetext"], /2026-12-11 · No data/);
+  assert.equal(nodes(view,"rect").length,2);
+});
