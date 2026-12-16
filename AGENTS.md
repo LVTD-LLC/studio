@@ -585,6 +585,7 @@ browser storage. The privacy page lists jsDelivr when the feature is on. The
 unit test in `api.rs` lists every documented operation; extend it with
 each new endpoint.
 
+  app/src/studio/runtime.rs   optional private health adapter (STUDIO_OPENCLAW), owner-filtered agent data
 `app/src/api_keys.rs` owns the `api_keys` table (migration 0009, present in
 every build): a `sr_` token with 256 random bits, stored as SHA-256 plus a
 display prefix, at most ten per account, deleted with the account. Keys are
