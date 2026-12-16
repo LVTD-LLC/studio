@@ -961,6 +961,10 @@
       const card = box(
         el("div", "s-identity", avatar, el("div", "", heading(name), note(k.role || "Needs setup"))),
         el("p", "", k.body || "Add a name, role and photo to identify this key in project activity."),
+        ...(k.release && k.default_model ? [
+          el("div", "s-runtime", el("strong", "", "OpenClaw " + k.release),
+            note("Default model: " + k.default_model), note("Reported " + k.reported_at)),
+        ] : []),
         row(note([k.label, k.prefix].filter(Boolean).join(" · ")), edit),
       );
       cards.push({card, text: [name, k.role, k.label, k.prefix, k.body].join(" ").toLowerCase()});

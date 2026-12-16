@@ -11,8 +11,10 @@ pub(crate) mod metrics;
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
-    /// save_charts, reset_charts, services, save_service, remove_service, github_repos, connect_app, template, save_template, assign, agents, agent, list, show, create, edit, task, checklist, cron, remove, log, query, set, connect, disconnect or refresh
+    /// openclaw (own key only), save_charts, reset_charts, services, save_service, remove_service, github_repos, connect_app, template, save_template, assign, agents, agent, list, show, create, edit, task, checklist, cron, remove, log, query, set, connect, disconnect or refresh
     action: String,
+    release: Option<String>,
+    default_model: Option<String>,
     /// Ordered portfolio chart IDs. Empty hides all. reset_charts restores automatic selection.
     charts: Option<Vec<String>>,
     /// unknown, free, monthly, annual, usage, once, estimate (monthly) or sponsored (monthly, excluded)
@@ -141,6 +143,44 @@ fn missing() -> ApiError {
 }
 
 pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command) -> Result<Value, ApiError> {
+    if c.action == "openclaw" {
+        let denied = || Status(StatusCode::FORBIDDEN, "Only the reporting agent’s own key is allowed.".into());
+        let id = key.ok_or_else(denied)?;
+        if c.entry.is_some() || c.project.is_some() {
+            return Err(denied());
+        }
+        let release = field(c.release.as_deref(), 32)?;
+        let model = field(c.default_model.as_deref(), 128)?;
+        let mut parts = release.split('.');
+        if ![4, 2, 2].into_iter().all(|n| {
+            parts.next().is_some_and(|p| {
+                (if n == 4 { p.len() == n } else { (1..=n).contains(&p.len()) })
+                    && p.bytes().all(|b| b.is_ascii_digit())
+            })
+        }) || parts.next().is_some()
+            || !model.contains('/')
+            || !model.split('/').all(|part| {
+                part.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+                    && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+            })
+        {
+            return Err(invalid());
+        }
+        let updated = sqlx::query!(
+            "UPDATE agents a SET openclaw_release=$3,default_model=$4,reported_at=now()
+             FROM api_keys k WHERE a.key_id=k.id AND k.id=$1 AND k.user_id=$2",
+            id,
+            owner,
+            release,
+            model
+        )
+        .execute(&state.pool)
+        .await?;
+        if updated.rows_affected() != 1 {
+            return Err(missing());
+        }
+        return Ok(json!({"ok":true}));
+    }
     let required = |hint: &str| Status(StatusCode::UNPROCESSABLE_ENTITY, hint.to_owned());
     if matches!(c.action.as_str(), "services" | "save_service" | "remove_service") {
         return services(&state.pool, owner, &c).await;
@@ -508,9 +548,9 @@ async fn agents(db: &app_core::Pool, owner: Uuid, c: &Command, own_key: Option<U
         }
         if sqlx::query!("INSERT INTO agents(key_id,name,role,description,image) SELECT id,$3,$4,$5,$6 FROM api_keys WHERE id=$1 AND user_id=$2 ON CONFLICT(key_id) DO UPDATE SET name=$3,role=$4,description=$5,image=$6",own_key.or(c.entry).ok_or_else(invalid)?,owner,name,role,description,image).execute(db).await?.rows_affected()==0{return Err(missing())}
     }
-    let keys=sqlx::query!(r#"SELECT k.id,k.prefix,k.name as label,a.name as "name?",a.role as "role?",a.description as "description?",a.image as "image?" FROM api_keys k LEFT JOIN agents a ON a.key_id=k.id WHERE k.user_id=$1 AND ($2::uuid IS NULL OR k.id=$2) ORDER BY k.created_at DESC"#,owner,own_key).fetch_all(db).await?;
+    let keys=sqlx::query!(r#"SELECT k.id,k.prefix,k.name as label,a.name as "name?",a.role as "role?",a.description as "description?",a.image as "image?",a.openclaw_release,a.default_model,to_char(a.reported_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI UTC') as "reported_at?" FROM api_keys k LEFT JOIN agents a ON a.key_id=k.id WHERE k.user_id=$1 AND ($2::uuid IS NULL OR k.id=$2) ORDER BY k.created_at DESC"#,owner,own_key).fetch_all(db).await?;
     Ok(
-        json!({"keys":keys.into_iter().map(|k|json!({"entry":k.id,"label":k.label,"prefix":k.prefix,"name":k.name,"role":k.role,"body":k.description,"image":k.image})).collect::<Vec<_>>()}),
+        json!({"keys":keys.into_iter().map(|k|json!({"entry":k.id,"label":k.label,"prefix":k.prefix,"name":k.name,"role":k.role,"body":k.description,"image":k.image,"release":k.openclaw_release,"default_model":k.default_model,"reported_at":k.reported_at})).collect::<Vec<_>>()}),
     )
 }
 

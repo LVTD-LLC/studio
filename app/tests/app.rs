@@ -415,7 +415,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(28), "expected migrations 0001..0028");
+    assert_eq!(latest, Some(29), "expected migrations 0001..0029");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -1803,11 +1803,29 @@ async fn mcp_serves_the_account_tool_with_api_keys(pool: PgPool) {
             assert_eq!(&json_of(&raw)["projects"][0]["entries"][0]["assignee"], key_id);
         }
     }
+    let report = serde_json::json!({"action":"openclaw","release":"2026.12.8","default_model":"openai/example"});
+    let publish = |data: &serde_json::Value| {
+        let mut req = json_post("/api/v1/studio", data, None);
+        req.headers_mut().insert("authorization", format!("Bearer {key}").parse().unwrap());
+        req
+    };
+    assert_eq!(send(&app, json_post("/dashboard/studio", &report, Some(&cookie))).await.0, StatusCode::FORBIDDEN);
+    let mut invalid = report.clone();
+    invalid["entry"] = serde_json::json!("00000000-0000-0000-0000-000000000000");
+    assert_eq!(send(&app, publish(&invalid)).await.0, StatusCode::FORBIDDEN);
+    invalid = report.clone();
+    invalid["default_model"] = serde_json::json!("https://example.com?token=bad");
+    assert_eq!(send(&app, publish(&invalid)).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(send(&app, publish(&report)).await.0, StatusCode::OK);
     let mut edit = profile.clone();
     edit["name"] = serde_json::json!("Scribe");
     edit.as_object_mut().unwrap().remove("entry");
     let changed = call(&app, rpc("tools/call", serde_json::json!({"name":"studio","arguments":edit}))).await;
-    assert_eq!(changed["result"]["structuredContent"]["keys"][0]["name"], "Scribe");
+    let updated = &changed["result"]["structuredContent"]["keys"][0];
+    assert_eq!(updated["name"], "Scribe");
+    assert_eq!(updated["release"], "2026.12.8");
+    assert_eq!(updated["default_model"], "openai/example");
+    assert!(updated["reported_at"].is_string());
     edit["entry"] = serde_json::json!(user.id);
     let mut blocked = json_post("/api/v1/studio", &edit, None);
     blocked.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {key}").parse().unwrap());

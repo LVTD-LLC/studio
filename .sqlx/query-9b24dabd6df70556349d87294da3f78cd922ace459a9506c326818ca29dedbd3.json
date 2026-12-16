@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agents a SET openclaw_release=$3,default_model=$4,reported_at=now()\n             FROM api_keys k WHERE a.key_id=k.id AND k.id=$1 AND k.user_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b24dabd6df70556349d87294da3f78cd922ace459a9506c326818ca29dedbd3"
+}
