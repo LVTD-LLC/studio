@@ -304,3 +304,15 @@ test("Closing SQL balances use the last visible value while flows sum", () => {
   const day = ctx.ui.metrics(p,{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
   assert.equal(nodes(day,"svg").length,0);
 });
+
+test("Projects shows the first eight available charts per project; Overview keeps all", () => {
+  const values = Object.fromEntries(Array.from({length:10}, (_,i) => ["m"+i,i]));
+  const rows = [{day:"2026-12-13", ...values}];
+  const p = {id:"a", name:"A", sources:{postgres:{snapshot:{rows}}}};
+  const charts = ["postgres:missing", ...Object.keys(values).reverse().map(k => "postgres:"+k)];
+  const list = ctx.ui.portfolio([p, {...p,id:"b",name:"B",charts}]);
+  assert.deepEqual(nodes(list,"strong").map(n => n.children[0]),
+    "0123456798765432".split(""));
+  const detail = ctx.ui.metrics({...p,charts},{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
+  assert.equal(nodes(detail,"strong").length,10);
+});

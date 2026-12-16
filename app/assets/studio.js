@@ -613,7 +613,7 @@
   }
   function metrics(p, full = null, all = catalog(p)) {
     const grid = el("div", "s-metrics");
-    for (const c of full ? all : selectedCharts(p, all)) {
+    for (const c of full ? all : selectedCharts(p, all).slice(0, 8)) {
       if (c.id !== "listmonk" && c.id !== "directory") {
         const chart = plot(c.label, c.days, c.currency, full, c.balance, ["sentry", "mailgun", "google-ads"].includes(c.id), c.id.split(":")[0]);
         if (c.id === "google-ads" && !full) {
@@ -683,7 +683,7 @@
     if (!all.length && !p.charts)
       return box(note("No charts available yet. Connect a source or wait for its first sync."), link("View data sources", p.id + "/data"));
     return box(
-      note("Choose and order charts for Projects only. Overview always shows all charts."),
+      note("Projects shows the first 8 available charts in your chosen order. Overview always shows all charts."),
       list,
       row(btn("Restore defaults", () => run({action:"reset_charts", project:p.id}, onSaved)),
         btn("Save charts", () => run({action:"save_charts", project:p.id,
