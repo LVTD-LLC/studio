@@ -565,7 +565,10 @@
           .map(([day, cost]) => [day, cost / (10 ** (6 - digits))])), d.currency);
       } else if (d.days) {
         const both = p.sources["posthog-us"] && p.sources["posthog-eu"];
-        add(provider, both ? "Pageviews · " + provider.slice(-2).toUpperCase() : "Pageviews", d.days);
+        const region = both ? " · " + provider.slice(-2).toUpperCase() : "";
+        add(provider, "Pageviews" + region, d.days);
+        // Summing daily distinct IDs would count returning visitors multiple times.
+        if (d.visitors) add(provider + ":visitors", "Daily unique visitors" + region, d.visitors, null, true);
       } else if (provider === "openseo") {
         for (const key of ["Clicks", "Impressions"])
           if (d.series?.[key]) add(provider + ":" + key, key, d.series[key]);
@@ -615,7 +618,7 @@
     const grid = el("div", "s-metrics");
     for (const c of full ? all : selectedCharts(p, all).slice(0, 8)) {
       if (c.id !== "listmonk" && c.id !== "directory") {
-        const chart = plot(c.label, c.days, c.currency, full, c.balance, ["sentry", "mailgun", "google-ads"].includes(c.id), c.id.split(":")[0]);
+        const chart = plot(c.id.endsWith(":visitors") ? c.label + " · latest" : c.label, c.days, c.currency, full, c.balance, ["sentry", "mailgun", "google-ads"].includes(c.id), c.id.split(":")[0]);
         if (c.id === "google-ads" && !full) {
           const ads = p.sources["google-ads"].snapshot;
           chart.append(note(ads.clicks + " clicks · " + ads.impressions + " impressions"));
@@ -1371,7 +1374,7 @@
     return picker;
   }
   // Inline symbols keep project and provider information off external icon services.
-  const analyticsSource = ["Product analytics", "Pageviews", "Project ID", "Personal API key",
+  const analyticsSource = ["Product analytics", "Pageviews and daily unique visitors", "Project ID", "Personal API key",
     "M4 20V12M10 20V4M16 20V9M22 20V15"];
   const sourceTypes = {
     "posthog-us": ["PostHog · US", ...analyticsSource],
@@ -1449,8 +1452,9 @@
     for (const c of charts) {
       if (!c.days || c.id.split(":")[0] !== provider) continue;
       const n = Math.min(30, Object.keys(c.days).length);
-      const label = c.label + (gauge ? " · latest" : n ? " · " + n + "d" : "");
-      const meter = plot(label, c.days, c.currency, null, gauge, ["sentry","google-ads"].includes(provider));
+      const latest = gauge || c.balance;
+      const label = c.label + (latest ? " · latest" : n ? " · " + n + "d" : "");
+      const meter = plot(label, c.days, c.currency, null, latest, ["sentry","google-ads"].includes(provider));
       meter.querySelector?.("svg")?.setAttribute("preserveAspectRatio", "none");
       meters.append(meter);
     }

@@ -254,9 +254,7 @@ async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
     // series always aligns with the UTC window, even across DST changes.
     let epoch = start.midnight().assume_utc().unix_timestamp();
     let end = today.midnight().assume_utc().unix_timestamp();
-    let query = format!(
-        "SELECT intDiv(toUnixTimestamp(timestamp) - {epoch},86400) AS day_index, count() FROM events WHERE event = '$pageview' AND toUnixTimestamp(timestamp) >= {epoch} AND toUnixTimestamp(timestamp) < {end} GROUP BY day_index ORDER BY day_index"
-    );
+    let query = traffic_query(epoch, end);
     let v = fetch(
         CLIENT
             .post(format!("https://{region}.posthog.com/api/projects/{id}/query/"))
@@ -266,23 +264,38 @@ async fn pull(provider: &str, id: &str, key: &str) -> Result<Value, ApiError> {
     .await?;
     traffic(start, &v)
 }
+
+// PostHog defaults to 100 rows, which would drop the newest days before zero filling.
+fn traffic_query(epoch: i64, end: i64) -> String {
+    format!(
+        "SELECT intDiv(toUnixTimestamp(timestamp) - {epoch},86400) AS day_index, count(), uniqExact(distinct_id) FROM events WHERE event = '$pageview' AND toUnixTimestamp(timestamp) >= {epoch} AND toUnixTimestamp(timestamp) < {end} GROUP BY day_index ORDER BY day_index LIMIT {HISTORY}"
+    )
+}
+
 fn traffic(start: time::Date, v: &Value) -> Result<Value, ApiError> {
     let mut days: BTreeMap<_, u64> = (0..HISTORY).map(|d| ((start + time::Duration::days(d)).to_string(), 0)).collect();
+    let mut visitors = days.clone();
     for r in v["results"].as_array().ok_or_else(unavailable)? {
         let index = r[0].as_i64().filter(|n| (0..HISTORY).contains(n)).ok_or_else(unavailable)?;
-        days.insert((start + time::Duration::days(index)).to_string(), r[1].as_u64().ok_or_else(unavailable)?);
+        let day = (start + time::Duration::days(index)).to_string();
+        days.insert(day.clone(), r[1].as_u64().ok_or_else(unavailable)?);
+        visitors.insert(day, r[2].as_u64().ok_or_else(unavailable)?);
     }
-    Ok(json!({"views":days.values().sum::<u64>(),"days":days}))
+    Ok(json!({"views":days.values().sum::<u64>(),"days":days,"visitors":visitors}))
 }
 
 #[test]
 fn sparse_traffic_fills_missing_days_and_rejects_bad_buckets() {
     let start = time::macros::date!(2026 - 01 - 30);
-    let series = traffic(start, &json!({"results":[[0,2],[29,7]]})).unwrap();
+    let series = traffic(start, &json!({"results":[[0,2,1],[29,7,5]]})).unwrap();
+    assert!(traffic_query(0, 366 * 86400).ends_with("LIMIT 366"));
+    assert_eq!(series["visitors"]["2026-02-01"], 0);
+    assert_eq!(series["visitors"]["2026-02-28"], 5);
+    assert!(traffic(start, &json!({"results":[[0,2]]})).is_err());
     assert_eq!(series["views"], 9);
     assert_eq!(series["days"]["2026-02-01"], 0);
     assert_eq!(series["days"]["2026-02-28"], 7);
-    assert_eq!(traffic(start, &json!({"results":[[365,42]]})).unwrap()["days"]["2027-01-30"], 42);
+    assert_eq!(traffic(start, &json!({"results":[[365,42,30]]})).unwrap()["days"]["2027-01-30"], 42);
     assert_eq!(series["days"].as_object().unwrap().len(), HISTORY as usize);
-    assert!(traffic(start, &json!({"results":[[HISTORY,7]]})).is_err());
+    assert!(traffic(start, &json!({"results":[[HISTORY,7,3]]})).is_err());
 }

@@ -316,3 +316,17 @@ test("Projects shows the first eight available charts per project; Overview keep
   const detail = ctx.ui.metrics({...p,charts},{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
   assert.equal(nodes(detail,"strong").length,10);
 });
+
+test("PostHog sums views but displays the latest daily unique visitors in range", () => {
+  for (const provider of ["posthog-us","posthog-eu"]) {
+    const snapshot = {days:{"2026-12-14":334,"2026-12-15":142}};
+    const p = {sources:{[provider]:{snapshot}}};
+    assert.equal(nodes(ctx.ui.metrics(p),"strong").length,1);
+    snapshot.visitors = {"2026-12-14":210,"2026-12-15":71};
+    const totals = view => nodes(view,"strong").map(n => n.children[0]);
+    assert.deepEqual(totals(ctx.ui.metrics(p)),["476","71"]);
+    assert.deepEqual(totals(ctx.ui.metrics(p,{start:"2026-12-14",through:"2026-12-14"})),["334","210"]);
+    p.charts = [provider + ":visitors"];
+    assert.deepEqual(totals(ctx.ui.metrics(p)),["71"]);
+  }
+});
