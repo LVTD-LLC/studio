@@ -1,3 +1,6 @@
+# 2026-12-16 — Built with Bend newsletter
+- Allow subscriber counts from Built with Bend’s weekly newsletter list.
+
 # 2026-12-16 — Browse Awesome newsletter
 - Allow Studio to read subscriber counts from Browse Awesome’s weekly newsletter list.
 
