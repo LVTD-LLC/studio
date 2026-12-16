@@ -1,3 +1,6 @@
+# 2026-12-16 — Project settings
+- Move Configure charts into Edit project. Keep the H shortcut and old chart links, and preserve unsaved changes in either section when saving the other.
+
 # 2026-12-16 — Named jobs and project matching
 - Show screened OpenClaw names, readable schedules and run status. Assign, change or clear links from a searchable picker on agents, jobs and projects.
 

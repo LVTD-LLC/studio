@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {root, detail, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -258,4 +258,38 @@ test("job names and human schedules lead the list; IDs remain searchable",()=>{
   assert.equal(nodes(screen,"article").length,1);
   search.value="nothing"; search.oninput();
   assert.equal(nodes(screen,"article").length,0);
+});
+
+test("chart controls live alongside project details, including old bookmarks", () => {
+  for (const path of ["edit", "charts"]) {
+    ctx.location = {hash:"#demo/" + path};
+    ctx.history = {replaceState(_, __, hash) { ctx.location.hash = hash; }};
+    const view = ctx.ui.detail({id:"demo",name:"Demo",charts:[]});
+    assert.equal(ctx.location.hash, "#demo/edit");
+    assert.ok(nodes(view,"input").some(i => i.name === "domain"));
+    assert.ok(nodes(view,"button").some(b => b.children.includes("Save charts")));
+    assert.ok(!nodes(view,"a").some(a => a.href === "#demo/charts"));
+    assert.equal(nodes(view,"a").find(a => a["aria-current"] === "page").href, "#demo/edit");
+  }
+});
+
+test("saving chart choices preserves pending project edits", async () => {
+  ctx.location = {hash:"#demo/edit"};
+  const project = {id:"demo", name:"Demo", sources:{directory:{snapshot:{listed:{"2026-12-13":42}}}}};
+  const view = ctx.ui.detail(project);
+  const name = nodes(view,"input").find(i => i.name === "name");
+  name.value = "Draft";
+  const check = nodes(view,"input").find(i => i.type === "checkbox");
+  check.checked = false;
+  check.onchange();
+  let payload;
+  ctx.ui.root.removeAttribute = () => {};
+  ctx.fetch = async (_, options) => {
+    payload = JSON.parse(options.body);
+    return {ok:true, json:async () => ({projects:[{...project, charts:[]}]})};
+  };
+  await nodes(view,"button").find(b => b.children.includes("Save charts")).onclick();
+  assert.deepEqual(payload, {action:"save_charts",project:"demo",charts:[]});
+  assert.equal(nodes(view,"input").find(i => i.name === "name").value, "Draft");
+  assert.equal(nodes(view,"output")[0].textContent, "Charts saved.");
 });
