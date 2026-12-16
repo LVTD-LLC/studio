@@ -91,7 +91,7 @@
           ["↑ ↓", "Move between tasks"],
           ["X", "Toggle focused task"],
           ["Backspace", "Delete focused task"],
-          ["/", "Focus editor"],
+          ["/", "Focus search or editor"],
           ["⌘ / Ctrl ↵", "Submit form"],
           ["?", "Show shortcuts"],
         ],
@@ -179,7 +179,7 @@
       const page = data.services ? services(data.services) : ["template", "save_template"].includes(cmd.action)
         ? template(data.body, cmd.action === "save_template")
         : data.keys
-          ? agents(data.keys, data.runtime_unavailable)
+          ? agents(data.keys, data.runtime_unavailable, parts()[1])
           : cmd.action === "list"
             ? portfolio(data.projects)
             : detail(data.projects[0]);
@@ -987,88 +987,154 @@
       row(search, row(el("div", "", group), el("div", "", filter))), grid);
   }
 
-  function runtime(k) {
-    if (!Object.hasOwn(k, "runtime")) {
-      return k.release && k.default_model ? [el("div", "s-runtime",
-        el("strong", "", "OpenClaw " + k.release), note("Default model: " + k.default_model),
-        note("Last report: " + k.reported_at))] : [];
+  function agentAvatar(k) {
+    const initial = (k.name || k.label || "?").slice(0, 1).toUpperCase();
+    const avatar = el("span", "ag-avatar", initial);
+    avatar.setAttribute("aria-hidden", "true");
+    if (k.image) {
+      const img = el("img", "");
+      img.referrerPolicy = "no-referrer";
+      img.alt = "";
+      img.onerror = () => avatar.replaceChildren(initial);
+      img.src = k.image;
+      avatar.replaceChildren(img);
     }
-    const r = k.runtime;
-    if (!r) return [note("OpenClaw · Could not verify status")];
-    const c = r.crons;
-    const days = Math.floor(r.uptime_s / 86400);
-    const up = (days ? days + "d " : "") + Math.floor(r.uptime_s / 3600) % 24 + "h " +
-      Math.floor(r.uptime_s / 60) % 60 + "m";
-    const details = [c.ok + "/" + c.enabled + " crons OK"];
-    if (c.failed) details.push(c.failed + " failed");
-    if (c.skipped) details.push(c.skipped + " skipped");
-    if (c.pending) details.push(c.pending + " unconfirmed");
-    if (c.overdue) details.push(c.overdue + " overdue");
-    return [el("div", "s-runtime",
-      el("strong", "", "OpenClaw " + r.release + " · Online"),
-      note("Default model: " + (r.model || "Not shared")),
-      note("Gateway uptime: " + up),
-      el("small", c.failed || c.overdue ? "s-health-warning" : "", c.enabled ? details.join(" · ") : "No enabled crons"),
-      note("Checked " + new Date(r.checked * 1000).toLocaleString()))];
+    return avatar;
   }
 
-  function agents(keys, unavailable) {
+  function uptime(seconds) {
+    const days = Math.floor(seconds / 86400);
+    return (days ? days + "d " : "") + Math.floor(seconds / 3600) % 24 + "h " +
+      Math.floor(seconds / 60) % 60 + "m";
+  }
+
+  function agentState(k, unavailable) {
+    if (k.runtime) return "Online";
+    if (unavailable || Object.hasOwn(k, "runtime")) return "Cannot verify";
+    return k.release ? "Last report" : "Not linked";
+  }
+  function statusBadge(state) {
+    return el("span", "ag-status" + (state === "Online" ? " ag-ok" :
+      state === "Cannot verify" ? " ag-warn" : ""), state);
+  }
+  function needsReview(k) {
+    const c = k.runtime?.crons;
+    return k.runtime === null || (c && (c.failed || c.overdue));
+  }
+  function agentProfile(k, unavailable) {
+    const back = link("← All agents", "agents");
+    if (!k) return el("div", "ag", back, el("h1", "", "Agent not found"),
+      el("p", "", "This profile is no longer available to your account."));
+    const name = k.name || k.label;
+    const edit = btn(k.name ? "Edit profile" : "Set up agent", () =>
+      dialog(k.name ? "Edit " + name : "Set up agent",
+        form("agent", undefined, [
+          ["name", "Name"], ["role", "Role"], ["body", "Description"], ["image", "Image · HTTPS URL"],
+        ], "Save profile", k, { entry: k.entry })));
+    const r = k.runtime;
+    const state = agentState(k, unavailable);
+    const info = (...fields) => el("dl", "ag-info", ...fields.map(([title,value]) =>
+      el("div", "", el("dt", "", title), el("dd", "", value))));
+    const panels = el("div", "ag-panels");
+    const page = el("div", "ag ag-profile",
+      row(back, el("div", "ag-tools", shortcut("r", btn("Refresh", route)), shortcut("e", edit))),
+      el("div", "ag-hero", agentAvatar(k), el("div", "",
+        el("div", "ag-title", el("h1", "", name), statusBadge(state)),
+        el("p", "ag-role", k.role || "Needs setup"))),
+      el("p", "ag-about", k.body || "Set up this profile to identify its work in Studio."), panels);
+    if (r) {
+      const c = r.crons;
+      const metrics = [["Successful", c.ok, "ok"], ["Failed", c.failed, "failed"],
+        ["Skipped", c.skipped, "skipped"], ["Unconfirmed", c.pending, "pending"]];
+      const bar = el("div", "ag-bar");
+      bar.setAttribute("aria-hidden", "true");
+      for (const [,value,tone] of metrics) {
+        if (!value) continue;
+        const segment = el("span", "ag-" + tone);
+        segment.style.flexGrow = value;
+        bar.append(segment);
+      }
+      panels.append(
+        el("section", "ag-panel", heading("OpenClaw"),
+          info(["Release", r.release], ["Default model", r.model || "Not shared"],
+            ["Gateway uptime", uptime(r.uptime_s)], ["Checked", date(r.checked * 1000)]),
+          el("p", "ag-hint", "Read-only connection · Results cached for up to 60 seconds.")),
+        el("section", "ag-panel", heading("Cron health"),
+          c.enabled ? el("div", "ag-total", el("strong", "", c.ok + " of " + c.enabled),
+            " enabled jobs succeeded on their last run") : el("p", "ag-muted", "No enabled jobs."),
+          bar,
+          el("div", "ag-breakdown", ...metrics.map(([label, value, tone]) =>
+            el("div", "", el("span", "ag-dot ag-" + tone), label, el("strong", "", String(value))))),
+          el("p", "ag-hint" + (c.overdue ? " ag-warn" : ""),
+            "Overdue: " + c.overdue + " · More than 15 minutes late and not running.")));
+    } else {
+      panels.append(el("section", "ag-panel", heading("OpenClaw"),
+        el("p", "ag-muted", state === "Cannot verify" ?
+          "Live status is unavailable. Try refreshing in a minute." :
+          "No live connection. Uptime and cron results aren’t available.")));
+      if (k.release) panels.append(el("section", "ag-panel", heading("Historical report"),
+        info(["Release", k.release], ["Default model", k.default_model], ["Reported", k.reported_at])));
+    }
+    page.append(fold("Studio identity", info(["Key label", k.label], ["Key prefix", k.prefix])));
+    return page;
+  }
+
+  function agents(keys, unavailable, id) {
+    shortcuts.set("p", () => go(""));
+    if (id) return agentProfile(keys.find(k => k.entry === id), unavailable);
     const settings = link("Manage API keys ↗", "");
     settings.href = "/settings";
-    const grid = el("div", "s-grid s-directory");
+    const grid = el("div", "ag-list");
     const search = el("input", "");
     search.type = "search";
-    search.placeholder = "Find by name, role or key";
+    search.placeholder = "Search agents, roles or models";
     search.setAttribute("aria-label", "Find agents");
-    const count = note("");
+    const filters = el("div", "ag-filters");
+    const count = el("span", "ag-hint");
     count.setAttribute("aria-live", "polite");
-    const out = el("div", "",
-      row(el("h1", "", "Agents"), settings),
-      ...(unavailable ? [note("Live OpenClaw status unavailable. Any dated reports below are historical.")] : []),
-      row(search, count), grid,
-      fold("How agent identity works", el("p", "",
-        "Create a key in Settings, then set up its profile here. Revoking a key retires the profile without changing past activity.")),
-    );
-    shortcuts.set("p", () => go(""));
-    const cards = [];
+    const groups = [["All", () => true], ["Online", k => !!k.runtime],
+      ["Needs review", needsReview], ["Not linked", k => !Object.hasOwn(k, "runtime") && !unavailable]];
+    let active = 0;
+    const tabs = groups.map(([label, match], i) => {
+      const b = btn(label, () => { active = i; filter(); });
+      b.append(el("span", "", String(keys.filter(match).length)));
+      return b;
+    });
+    filters.append(...tabs);
+    const sorted = [...keys].sort((a,b) => Number(!!b.runtime) - Number(!!a.runtime) ||
+      (a.name || a.label).localeCompare(b.name || b.label));
+    const rows = sorted.map(k => {
+      const r = k.runtime;
+      const c = r?.crons;
+      const name = k.name || k.label;
+      const a = link("", "agents/" + k.entry);
+      a.className = r ? "ag-line" : "ag-line ag-no-data";
+      const cron = c?.enabled ? c.ok + "/" + c.enabled + " OK" : c ? "No jobs" : "—";
+      a.append(el("span", "ag-id", agentAvatar(k),
+        el("span", "", el("strong", "", name), el("span", "ag-muted", k.role || "Set up profile"))),
+        statusBadge(agentState(k, unavailable)),
+        el("span", "ag-model", r?.model || (r ? "Not shared" : "—")),
+        el("span", "ag-up", r ? uptime(r.uptime_s) : "—"),
+        el("span", "ag-cron" + (needsReview(k) ? " ag-warn" : ""), cron,
+          ...(c?.failed || c?.overdue ? [el("span", "", c.failed ? c.failed + " failed" : c.overdue + " overdue")] : [])),
+        el("span", "ag-next", "›"));
+      return {k, a, text:[name, k.role, k.label, k.prefix, k.body, r?.model, r?.release].join(" ").toLowerCase()};
+    });
+    const columns = el("div", "ag-line ag-columns", ...["Agent","Gateway","Default model","Uptime","Crons"].map(x=>el("span","",x)));
     function filter() {
       const term = search.value.toLowerCase().trim();
-      const matches = cards.filter(({ text }) => text.includes(term));
-      grid.replaceChildren(...matches.map(({ card }) => card));
-      count.textContent = matches.length + " of " + keys.length + " keys · " +
-        keys.filter(k => !k.name).length + " need setup";
-      if (!matches.length) grid.append(note(keys.length ? "No matching agents." : "Create an API key in Settings to add your first agent."));
+      const matches = rows.filter(({k,text}) => groups[active][1](k) && text.includes(term));
+      tabs.forEach((b,i) => b.setAttribute("aria-pressed", String(i === active)));
+      grid.replaceChildren(columns, ...matches.map(({a})=>a));
+      count.textContent = matches.length + " of " + keys.length + " profiles";
+      if (!matches.length) grid.append(el("p", "ag-empty", keys.length ? "No matching agents." : "Create an API key in Settings to add your first agent."));
     }
     search.oninput = filter;
-    for (const k of keys) {
-      const name = k.name || k.label;
-      const avatar = el("span", "s-avatar", name.slice(0, 1).toUpperCase());
-      if (k.image) {
-        const img = el("img", "");
-        img.width = img.height = 52;
-        img.referrerPolicy = "no-referrer";
-        img.alt = "";
-        img.src = k.image;
-        avatar.replaceChildren(img);
-        img.onerror = () => avatar.replaceChildren(name.slice(0, 1).toUpperCase());
-      }
-      const edit = btn(k.name ? "Edit profile" : "Set up agent", () =>
-        dialog(k.name ? "Edit " + name : "Set up agent",
-          form("agent", undefined, [
-            ["name", "Name"], ["role", "Role"], ["body", "Description"], ["image", "Image · HTTPS URL"],
-          ], "Save profile", k, { entry: k.entry })),
-      );
-      edit.setAttribute("aria-label", edit.textContent + " · " + name);
-      const card = box(
-        el("div", "s-identity", avatar, el("div", "", heading(name), note(k.role || "Needs setup"))),
-        el("p", "", k.body || "Add a name, role and photo to identify this key in project activity."),
-        ...runtime(k),
-        row(note([k.label, k.prefix].filter(Boolean).join(" · ")), edit),
-      );
-      cards.push({card, text: [name, k.role, k.label, k.prefix, k.body].join(" ").toLowerCase()});
-    }
     filter();
-    return out;
+    return el("div", "ag", row(el("h1", "", "Agents"),
+      el("div", "ag-tools", settings, shortcut("r", btn("Refresh", route)))),
+      ...(unavailable ? [el("p", "ag-warn", "Live OpenClaw status unavailable. Try again in a minute.")] : []),
+      row(filters,search), grid, row(count, el("span", "ag-hint", "Open a profile for details and settings.")));
   }
   function githubPicker(p) {
     const picker = el("div", "");
