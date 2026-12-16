@@ -21,7 +21,7 @@ static ADAPTER: LazyLock<Option<Adapter>> = LazyLock::new(|| {
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .tls_certs_only([ca])
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(8))
         .build()
         .ok()?;
     Some(Adapter { client, url, key })

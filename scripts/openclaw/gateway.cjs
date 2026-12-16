@@ -21,7 +21,7 @@ function readGateway(url, device, enroll=false) {
   return new Promise((resolve,reject)=>{
     if (url!=="ws://127.0.0.1:18789" && !/^wss:\/\/[a-z0-9.-]+$/.test(url)) throw Error("transport");
     const ws=new WebSocket(url);
-    const timer=setTimeout(()=>finish(Error("timeout")),url.startsWith("wss:")?3500:30000);
+    const timer=setTimeout(()=>finish(Error("timeout")),url.startsWith("wss:")?6000:30000);
     function finish(err,value) {
       clearTimeout(timer);
       ws.onmessage=null;
