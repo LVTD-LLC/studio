@@ -128,9 +128,9 @@ pub async fn browser(
     app_auth::CurrentUser(user): app_auth::CurrentUser,
     Json(c): Json<Command>,
 ) -> Result<Json<Value>, ApiError> {
-    if matches!(c.action.as_str(), "agents" | "agent") {
+    if matches!(c.action.as_str(), "agents" | "agent" | "cron_choice") {
         let mut data = agents(&state.pool, user.id, &c, None).await?;
-        runtime::attach(&mut data).await;
+        runtime::attach(&state.pool, user.id, &c, &mut data).await?;
         return Ok(Json(data));
     }
     Ok(Json(run(&state, user.id, None, c).await?))

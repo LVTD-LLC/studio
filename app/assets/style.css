@@ -737,3 +737,13 @@ body:has(#studio) .container{max-width:1440px}
  .ag-no-data .ag-model,.ag-no-data .ag-cron{display:none}
  .ag-no-data .ag-next{grid-row:1}
 }
+
+.discovered { min-width: 0; overflow-wrap: anywhere; }
+.discovered .ag-filters { flex-wrap: wrap; margin-block: 1rem; }
+.discovered input { max-width: 100%; }
+.job-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(9rem,28%); gap: 1rem; padding: 1rem 0; border-top: 1px solid color-mix(in srgb,currentColor 14%,transparent); }
+.job-row strong { display: block; margin-block: .3rem; text-transform: capitalize; }
+.job-row small,.job-meta { font-size: .83rem; opacity: .8; }
+.job-controls { display: grid; align-content: center; gap: .45rem; text-transform: capitalize; }
+.job-controls select { width: 100%; min-width: 0; }
+@media(max-width: 640px) { .job-row { grid-template-columns: minmax(0,1fr); gap: .5rem; } }

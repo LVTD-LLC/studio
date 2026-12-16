@@ -11,7 +11,7 @@ function element(tag) {
     get firstChild() { return this.children[0]; },
     add(option) { this.append(option); },
     append(...items) { this.children.push(...items); },
-    before() {}, setAttribute(k,v) { this[k] = v; },
+    before() {}, prepend(...items) { this.children.unshift(...items); }, setAttribute(k,v) { this[k] = v; },
     get childElementCount() { return this.children.length; },
   };
 }
@@ -227,4 +227,21 @@ test("overview identifies sources and lets keyboard users inspect missing days",
   chart.onkeydown({key:"ArrowLeft",preventDefault(){}});
   assert.match(chart["aria-valuetext"], /2026-12-11 · No data/);
   assert.equal(nodes(view,"rect").length,2);
+});
+
+test("cron inventory separates ambiguous, pinned, missing and stale jobs", () => {
+  const catalog=[{id:"a",name:"One"},{id:"b",name:"Two"}];
+  const job={id:"12345678",name:"daily",status:"ok",enabled:true,schedule:"UTC",matches:["a","b"]};
+  const k={...agent,inventory:{[job.id]:job},observed:123};
+  const render=()=>ctx.ui.agents([k],false,"crons",catalog);
+  assert.match(content(render()),/Review · 1.*Link One.*Link Two/);
+  assert.match(content(render()),/Last known/);
+  k.choices={[job.id]:"b"};
+  assert.ok(nodes(render(),"a").some(a=>a.href==="#b/crons"));
+  assert.match(content(render()),/Pinned/);
+  k.choices[job.id]=null;
+  assert.match(content(render()),/Unassigned · 1/);
+  job.removed=123;
+  assert.match(content(render()),/Inactive · 1/);
+  assert.equal(nodes(render(),"select").length,0);
 });
