@@ -142,7 +142,7 @@
           : { action: "list" },
     );
   };
-  async function run(cmd) {
+  async function run(cmd, onSaved) {
     if (
       root.inert &&
       !["show", "agents", "services", "template", "list"].includes(cmd.action)
@@ -166,11 +166,8 @@
       const data = await r.json();
       if (seq !== request) return;
       if (!r.ok) throw Error(data.error || "Could not save.");
-      if (["save_charts", "reset_charts"].includes(cmd.action)) {
-        go("");
-        return;
-      }
-      if (cmd.action === "create" || cmd.action === "edit")
+      if (onSaved) return onSaved(data.projects[0]);
+      if (cmd.action === "create")
         history.pushState(null, "", "#" + data.projects[0].id);
       if (cmd.action !== "show") offset = 0;
       shortcuts.clear();
@@ -224,7 +221,7 @@
       }
     }
   }
-  function form(action, project, fields, label, values = {}, extra = {}) {
+  function form(action, project, fields, label, values = {}, extra = {}, onSaved) {
     const f = el("form", "s-form");
     for (const [name, title, options] of fields) {
       const steps = name === "implementation_notes";
@@ -290,7 +287,7 @@
         !confirm("Replace this connection?")
       )
         return;
-      run({ action, project, ...v, ...extra });
+      run({ action, project, ...v, ...extra }, onSaved);
     };
     return f;
   }
@@ -658,7 +655,7 @@
     if (full) grid.classList.add("s-large");
     return grid;
   }
-  function chartEditor(p) {
+  function chartEditor(p, onSaved) {
     const all = catalog(p);
     const chosen = selectedCharts(p, all);
     const enabled = new Set(chosen);
@@ -693,9 +690,9 @@
     return box(
       note("Choose and order charts for Projects only. Overview always shows all charts."),
       list,
-      row(btn("Restore defaults", () => run({action:"reset_charts", project:p.id})),
+      row(btn("Restore defaults", () => run({action:"reset_charts", project:p.id}, onSaved)),
         btn("Save charts", () => run({action:"save_charts", project:p.id,
-          charts:order.filter(c => enabled.has(c)).map(c => c.id)}))));
+          charts:order.filter(c => enabled.has(c)).map(c => c.id)}, onSaved))));
   }
   function implementation(content) {
     return el("details", "s-implementation", el("summary", "", "Implementation notes"), content);
@@ -1799,8 +1796,13 @@
     return el("div", "s-checklist", summary, filters, groups);
   }
   function detail(p) {
-    const page = parts()[1],
-      id = p.id;
+    const id = p.id;
+    let page = parts()[1];
+    const chartLink = page === "charts";
+    if (chartLink) {
+      page = "edit";
+      history.replaceState(null, "", "#" + id + "/edit");
+    }
     const tabs = [
       ["tasks", "t", "Tasks", p.pending + " open of " + p.tasks],
       ["checklist", "c", "Checklist", p.ready + " / " + p.total],
@@ -1819,7 +1821,6 @@
           ? p.sources.github.snapshot.pulls + " merged"
           : "Connect GitHub",
       ],
-      ["charts", "h", "Configure charts"],
       ["data", "d", "Data", Object.keys(p.sources || {}).length + " connected"],
     ];
     const nav = el("nav", "s-tabs");
@@ -1840,6 +1841,7 @@
       if (count) a.append(note(count));
       nav.append(a);
     }
+    shortcuts.set("h", () => go(id + "/charts"));
     if (!page || page === "data" || page === "checklist") {
       const switcher = el("select", "check-nav");
       switcher.setAttribute("aria-label", "Project section");
@@ -1850,10 +1852,7 @@
       workspace.classList.add("check-workspace");
       nav.append(switcher);
     }
-    if (page === "charts") {
-      out.append(chartEditor(p));
-      return shell;
-    }
+
     if (!page) {
       out.append(overview(p));
       const pg = p.sources?.postgres?.snapshot;
@@ -1866,6 +1865,20 @@
       return shell;
     }
     if (page === "edit") {
+      // Save each section independently without discarding drafts in the other.
+      const status = el("output", "");
+      const charts = el("div", "");
+      function showCharts(project) {
+        charts.replaceChildren(chartEditor(project, saved => {
+          showCharts(saved);
+          status.textContent = "Charts saved.";
+        }));
+      }
+      showCharts(p);
+      const focusCharts = () => charts.querySelector("input, a, button")?.focus();
+      shortcuts.set("h", focusCharts);
+      if (chartLink && typeof requestAnimationFrame === "function")
+        requestAnimationFrame(focusCharts);
       out.append(
         box(
           form(
@@ -1875,10 +1888,18 @@
               ["name", "Project name"],
               ["domain", "Domain"],
             ],
-            "Save changes",
+            "Save project",
             p,
+            {},
+            saved => {
+              nav.querySelector(".s-project a").textContent = saved.name;
+              status.textContent = "Project saved.";
+            },
           ),
         ),
+        status,
+        heading("Configure charts"),
+        charts,
       );
       return shell;
     }
