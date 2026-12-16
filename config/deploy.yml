@@ -37,7 +37,7 @@ proxy:
 env:
   clear:
     STUDIO_LISTMONK_TARGETS: "builtwithrust=newsletter.builtwithrust.com/3,browseawesome=newsletter.browseawesome.com/3,builtwithbend=newsletter.builtwithbend.com/3"
-    STUDIO_DIRECTORY_HOSTS: "builtwithrust=builtwithrust.com"
+    STUDIO_DIRECTORY_HOSTS: "builtwithrust=builtwithrust.com,builtwithbend=builtwithbend.com"
     SITE_URL: https://studio.lvtd.dev
     MAIL_FROM: Studio <verify@mg.lvtd.dev>
     MAILGUN_DOMAIN: mg.lvtd.dev
