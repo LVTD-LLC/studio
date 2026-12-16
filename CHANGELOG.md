@@ -1,3 +1,6 @@
+# 2026-12-16 — Private agent connections
+- Read loopback-only Gateways through isolated per-agent Unix sockets without opening network ports.
+
 # 2026-12-16 — Project settings
 - Move Configure charts into Edit project. Keep the H shortcut and old chart links, and preserve unsaved changes in either section when saving the other.
 

@@ -74,3 +74,16 @@ missing from a complete response stay inactive for 30 days. An unavailable
 Gateway or incomplete page retains the last observation. Revoking a key
 cascades to its inventory and choices. Manual entries are separate; don't
 delete or merge them by title alone. No agent writes or background tasks.
+
+### Loopback-only Gateways
+
+For same-host agents use {entry,local:true} instead of host and device.
+Run one Node 24 local.cjs worker per agent sharing only that Gateway's
+network namespace. Mount its enrolled read device at /run/device.json
+read-only and a dedicated private directory at /run/out writable, visible
+to the adapter as /run/studio/<entry> read-only. Use the same non-root UID,
+0700 directories, no capabilities, no Docker socket, and PUBLIC_MODELS.
+Only the adapter and the matching worker may access the socket; the socket
+transports intermediate job metadata before display filtering. Keep local.cjs
+beside gateway.cjs in both images. Replace the worker on Gateway container
+replacement; never run two workers against the same directory.
