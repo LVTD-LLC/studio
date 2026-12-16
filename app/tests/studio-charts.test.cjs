@@ -34,17 +34,17 @@ test("Projects omits the chart settings link", () => {
   assert.ok(!nodes(view,"a").some(a => a.href === "#demo/charts"));
 });
 
-test("subscriber history: dated snapshot, compact line, detailed bars, latest balance", () => {
+test("subscriber history waits for adjacent dates; charts daily net changes", () => {
   const confirmed = {"2026-12-13":3};
   const p = {sources:{listmonk:{snapshot:{confirmed}}}};
   assert.equal(nodes(ctx.ui.metrics(p),"svg").length,0);
-  assert.ok(nodes(ctx.ui.metrics(p),"small").some(n => n.children.includes("2026-12-13")));
+  assert.equal(nodes(ctx.ui.metrics(p),"strong").length,0);
   confirmed["2026-12-14"] = 5;
   const compact = ctx.ui.metrics(p);
-  assert.ok(nodes(compact,"polyline").some(line => line.points.split(" ").length === 2));
-  assert.equal(nodes(compact,"strong")[0].children[0],"5");
+  assert.equal(nodes(compact,"rect").length,1);
+  assert.equal(nodes(compact,"strong")[0].children[0],"2");
   const detail = ctx.ui.metrics(p,{preset:"custom",start:"2026-12-13",through:"2026-12-14"});
-  assert.equal(nodes(detail,"rect").length,2);
+  assert.equal(nodes(detail,"rect").length,1);
   assert.equal(nodes(detail,"polyline").length,0);
 });
 
@@ -58,11 +58,11 @@ test("PRs shipped counts complete UTC days, including quiet days, through last s
   assert.equal(nodes(detail,"rect").length,2);
 });
 
-test("directory totals show the latest published count, not the sum", () => {
+test("directory shows daily change and does not invent a baseline", () => {
   const p = {charts:["directory"],sources:{directory:{snapshot:{listed:{"2026-12-13":42,"2026-12-14":44}}}}};
-  assert.equal(nodes(ctx.ui.metrics(p),"strong")[0].children[0],"44");
+  assert.equal(nodes(ctx.ui.metrics(p),"strong")[0].children[0],"2");
   const detail = ctx.ui.metrics(p,{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
-  assert.equal(nodes(detail,"strong")[0].children[0],"42");
+  assert.equal(nodes(detail,"strong").length,0);
 });
 
 test("health and named SQL charts are independently selectable", () => {
@@ -200,7 +200,7 @@ test("data page separates connected and available sources without rendering cred
   assert.equal(nodes(view,"form").length,0);
   assert.equal(nodes(view,"h3").length,3);
   assert.equal(nodes(view,"button").filter(b => b.children[0]==="Refresh").length,2);
-  assert.ok(nodes(view,"strong").some(n => n.children[0]==="42"));
+  assert.ok(nodes(view,"strong").some(n => n.children[0]==="2"));
   assert.equal(nodes(view,"button").some(b => b.children[0]==="Disconnect"),false);
   nodes(view,"button").find(b => b.children[0]==="Available").onclick();
   const names = nodes(view,"h3").map(n => n.children[0]);
@@ -295,14 +295,14 @@ test("saving chart choices preserves pending project edits", async () => {
   assert.equal(nodes(view,"output")[0].textContent, "Charts saved.");
 });
 
-test("Closing SQL balances use the last visible value while flows sum", () => {
+test("Closing SQL uses adjacent differences while flows sum", () => {
   const rows = [{day:"2026-12-13",users:9},{day:"2026-12-14",users:10},{day:"2026-12-15",users:12}];
   const p = {sources:{postgres:{snapshot:{rows,reports:{Closing:{rows}}}}}};
-  assert.deepEqual(nodes(ctx.ui.metrics(p),"strong").map(n => n.children[0]),["31","12"]);
+  assert.deepEqual(nodes(ctx.ui.metrics(p),"strong").map(n => n.children[0]),["31","3"]);
   const detail = ctx.ui.metrics(p,{preset:"7",start:"2026-12-13",through:"2026-12-14"});
-  assert.deepEqual(nodes(detail,"strong").map(n => n.children[0]),["19","10"]);
+  assert.deepEqual(nodes(detail,"strong").map(n => n.children[0]),["19","1"]);
   const day = ctx.ui.metrics(p,{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
-  assert.equal(nodes(day,"svg").length,0);
+  assert.equal(nodes(day,"svg").length,1);
 });
 
 test("Projects shows the first eight available charts per project; Overview keeps all", () => {
@@ -329,4 +329,21 @@ test("PostHog sums views but displays the latest daily unique visitors in range"
     p.charts = [provider + ":visitors"];
     assert.deepEqual(totals(ctx.ui.metrics(p)),["71"]);
   }
+});
+
+test("net series skip gaps, preserve drops and explain their source", () => {
+  const listed = {"2026-12-01":20,"2026-12-03":100,"2026-12-04":95};
+  const view = ctx.ui.metrics({sources:{directory:{snapshot:{listed}}}});
+  assert.equal(nodes(view,"strong")[0].children[0],"-5");
+  assert.equal(nodes(view,"rect").length,1);
+  assert.match(nodes(view,"button")[0]["aria-label"], /Directory.*Net change/);
+  assert.ok(nodes(view,"div").some(x => x.className==="metric-tip" && x.hidden));
+});
+
+test("portfolio flags late sync separately from errors and reverses error trends", () => {
+  const events = Object.fromEntries(Array.from({length:14},(_,i) =>
+    [new Date(Date.now() - (14-i)*86400000).toISOString().slice(0,10),i]));
+  const view = ctx.ui.portfolio([{id:"a", name:"A", sources:{sentry:{synced:"2020-01-01",snapshot:{events}}}}]);
+  assert.ok(nodes(view,"a").some(a => a.children[0]?.includes?.("1 late · 13 errors ↑")));
+  assert.ok(nodes(view,"span").some(n => n.className==="loss"));
 });
