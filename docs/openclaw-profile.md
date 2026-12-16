@@ -32,7 +32,7 @@ not polled in the background. No Studio API key is needed by the adapter.
   scopes with the operator before deployment. Never paste device material
   into Studio. Revoke the device when retiring a connection; revoking a
   Studio API key stops the profile join but does not revoke the paired device.
-* Run server.cjs with gateway.cjs as a non-root service without a Docker
+* Run server.cjs with gateway.cjs and inventory.cjs as a non-root service without a Docker
   socket, public ingress or Gateway admin environment. Mount /run/studio
   read-only: devices.json (array of {entry,host,device}, where entry is the
   Studio key UUID, host a verified TLS Gateway hostname and device the
@@ -45,8 +45,29 @@ not polled in the background. No Studio API key is needed by the adapter.
   certificate expiry. No redirects, ambient proxies or public trust roots.
 * Only the handshake, config.get and cron.list are used. Read permission
   is broad: the adapter is trusted; a device credential could read other
-  private diagnostics. Do not log raw frames. Only numeric counts, uptime,
+  private diagnostics. Do not log raw frames. GET returns only numeric counts, uptime,
   checked time, validated release and approved model IDs leave the adapter.
   Pending means no recognized last result; overdue means more than 15
   minutes late and not running, and can overlap other counts. Disabled jobs
-  are excluded. Incomplete pages fail closed rather than show false totals.
+  are excluded from health totals. Incomplete pages fail closed rather than show false totals.
+
+## Cron discovery
+
+Deploy the three adapter files together before upgrading Studio. Existing GET
+clients still receive health only. Authenticated POST to the same endpoint adds
+inventory for the signed-in owner's key IDs. Studio supplies project IDs, names,
+domains and GitHub repo labels from its database. The adapter compares titles
+only, using whole tokens, compact aliases and uppercase project initials.
+It returns matching IDs, UUIDs, safe keyword labels, schedule, times and
+status, never free-form titles, prompts, delivery targets, errors or run logs.
+Treat matches as hints, not authorization. Keep the adapter private: the
+credential can test candidate labels against job titles.
+
+Open Agents → Cron inventory, a profile, or Project → Crons to refresh.
+The 60-second cache is shared, but matching is per request. A single match
+links automatically, multiple matches need review. Selecting a project or
+Unassigned pins that decision across refreshes; Automatic clears it. Jobs
+missing from a complete response stay inactive for 30 days. An unavailable
+Gateway or incomplete page retains the last observation. Revoking a key
+cascades to its inventory and choices. Manual entries are separate; don't
+delete or merge them by title alone. No agent writes or background tasks.

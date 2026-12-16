@@ -1,3 +1,6 @@
+# 2026-12-16 — OpenClaw cron inventory
+- Discover connected jobs, review matches and pin project links from Agents. Project Crons shows live jobs separately from manual entries and keeps last-known state during outages.
+
 # 2026-12-16 — Agent directory and profiles
 - Compare gateways, models, uptime and cron results in a searchable directory. Open a profile by ID for the full health breakdown, last check and profile editing.
 

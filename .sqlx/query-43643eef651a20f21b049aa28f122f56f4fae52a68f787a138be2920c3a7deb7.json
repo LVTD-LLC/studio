@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO cron_inventory(key_id,checked,jobs)\n                    SELECT id,$3,$4 FROM api_keys WHERE id=$1 AND user_id=$2\n                    ON CONFLICT(key_id) DO UPDATE SET checked=excluded.checked,jobs=excluded.jobs\n                    WHERE cron_inventory.checked<excluded.checked",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "43643eef651a20f21b049aa28f122f56f4fae52a68f787a138be2920c3a7deb7"
+}

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.key_id,i.checked,i.jobs,\n        (SELECT jsonb_object_agg(c.job_id::text,c.project_id) FROM cron_choices c WHERE c.key_id=i.key_id) as choices\n        FROM cron_inventory i JOIN api_keys k ON k.id=i.key_id WHERE k.user_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cron_inventory",
+            "name": "key_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "checked",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cron_inventory",
+            "name": "checked"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "jobs",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "cron_inventory",
+            "name": "jobs"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "choices",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "f1dd8dfae76da4066eee21d35ac6a3f55877d95476699a886bba88f45d38d4d7"
+}

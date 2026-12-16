@@ -49,11 +49,18 @@ function readGateway(url, device, enroll=false) {
           }
           hello=p;
           send("config.get");
-          send("cron.list",{includeDisabled:false,limit:100});
+          send("cron.list",{includeDisabled:true,limit:100});
         }
         if(msg.id==="config.get")model=p.runtimeConfig?.agents?.defaults?.model ?? p.config?.agents?.defaults?.model ?? {};
         if(msg.id==="cron.list")jobs=p;
-        if(hello && model && jobs)finish(null,summary(hello,model,jobs));
+        if(hello && model && jobs){
+          const health=summary(hello,model,jobs);
+          const inventory=jobs.jobs.map(({id,name,enabled,schedule,state})=>{
+            const {lastRunStatus,lastStatus,lastRunAtMs,nextRunAtMs,runningAtMs}=state||{};
+            return {id,name,enabled,schedule,state:{lastRunStatus,lastStatus,lastRunAtMs,nextRunAtMs,runningAtMs}};
+          });
+          finish(null,{health,jobs:inventory});
+        }
       }catch(e){finish(e);}
     };
   });

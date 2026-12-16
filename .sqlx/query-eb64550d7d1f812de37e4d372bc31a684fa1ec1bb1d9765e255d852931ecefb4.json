@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO cron_choices(key_id,job_id,project_id)\n            SELECT i.key_id,$3::uuid,$4::uuid FROM cron_inventory i JOIN api_keys k ON k.id=i.key_id\n            WHERE k.user_id=$1 AND i.key_id=$2 AND i.jobs ? ($3::uuid)::text\n            AND ($4 IS NULL OR EXISTS (SELECT FROM projects WHERE id=$4 AND owner_id=$1))\n            ON CONFLICT(key_id,job_id) DO UPDATE SET project_id=excluded.project_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb64550d7d1f812de37e4d372bc31a684fa1ec1bb1d9765e255d852931ecefb4"
+}
