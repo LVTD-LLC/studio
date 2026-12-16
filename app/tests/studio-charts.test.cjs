@@ -234,7 +234,7 @@ test("cron inventory separates ambiguous, pinned, missing and stale jobs", () =>
   const job={id:"12345678",name:"daily",status:"ok",enabled:true,schedule:"UTC",matches:["a","b"]};
   const k={...agent,inventory:{[job.id]:job},observed:123};
   const render=()=>ctx.ui.agents([k],false,"crons",catalog);
-  assert.match(content(render()),/Review · 1.*Link One.*Link Two/);
+  assert.match(content(render()),/Review · 1.*Assign project.*2 suggestions/);
   assert.match(content(render()),/Last known/);
   k.choices={[job.id]:"b"};
   assert.ok(nodes(render(),"a").some(a=>a.href==="#b/crons"));
@@ -243,5 +243,19 @@ test("cron inventory separates ambiguous, pinned, missing and stale jobs", () =>
   assert.match(content(render()),/Unassigned · 1/);
   job.removed=123;
   assert.match(content(render()),/Inactive · 1/);
-  assert.equal(nodes(render(),"select").length,0);
+  assert.doesNotMatch(content(render()),/Assign project/);
+});
+
+test("job names and human schedules lead the list; IDs remain searchable",()=>{
+  const j={id:"abcdef12-0000",name:"ShipRust — SEO review",status:"ok",enabled:true,
+    schedule:"0 9 * * 1-5 · UTC",matches:[]};
+  const k={...agent,fresh:true,inventory:{a:j}};
+  const screen=ctx.ui.agents([k],false,"crons",[]);
+  assert.match(content(screen),/ShipRust — SEO review.*Weekdays at 09:00 · UTC.*Success.*Assign project/);
+  assert.doesNotMatch(content(screen),/abcdef12/);
+  const search=nodes(screen,"input")[0];
+  search.value="abcdef12"; search.oninput();
+  assert.equal(nodes(screen,"article").length,1);
+  search.value="nothing"; search.oninput();
+  assert.equal(nodes(screen,"article").length,0);
 });

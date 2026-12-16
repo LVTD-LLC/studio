@@ -55,9 +55,12 @@ function readGateway(url, device, enroll=false) {
         if(msg.id==="cron.list")jobs=p;
         if(hello && model && jobs){
           const health=summary(hello,model,jobs);
-          const inventory=jobs.jobs.map(({id,name,enabled,schedule,state})=>{
+          const inventory=jobs.jobs.map(({id,name,enabled,schedule,state,payload})=>{
             const {lastRunStatus,lastStatus,lastRunAtMs,nextRunAtMs,runningAtMs}=state||{};
-            return {id,name,enabled,schedule,state:{lastRunStatus,lastStatus,lastRunAtMs,nextRunAtMs,runningAtMs}};
+            const prompt=payload?.message ?? payload?.text;
+            const generated=typeof prompt==="string" && typeof name==="string" &&
+              prompt.trim().startsWith(name.trim().replace(/(?:\.\.\.|…)$/, ""));
+            return {id,name:generated ? undefined : name,enabled,schedule,state:{lastRunStatus,lastStatus,lastRunAtMs,nextRunAtMs,runningAtMs}};
           });
           finish(null,{health,jobs:inventory});
         }
