@@ -1,3 +1,6 @@
+# 2026-12-16 — Portfolio chart limit
+- Show up to eight charts per project on Projects, preserving saved order and the full Overview.
+
 # 2026-12-16 — Chart history
 - Show a dated value instead of a one-point chart. PostgreSQL Closing reports chart daily balances without summing them.
 
