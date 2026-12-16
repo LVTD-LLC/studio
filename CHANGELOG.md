@@ -1,3 +1,6 @@
+# 2026-12-16 — Checklist filters
+- Show remaining work by default. Choose Show all to include completed and N/A items.
+
 # 2026-12-16 — Checklist guidance
 - Add editable descriptions to templates and project checklists, plus a Paused status and filter. Existing two-column templates still work.
 

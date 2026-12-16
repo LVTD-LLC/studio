@@ -97,3 +97,23 @@ test("paused checklist items keep guidance and count toward readiness", () => {
   assert.deepEqual(nodes(view, "select").map(s => s.value), ["paused"]);
   assert.ok(nodes(view, "small").some(n => n.children[0] === "Track <links>"));
 });
+
+test("checklist defaults to remaining work and Show all restores every status", () => {
+  ctx.Option = class {};
+  const statuses = ["open", "blocked", "paused", "done", "na"];
+  const entries = statuses.map(status => ({category:status, body:status, status}));
+  const view = ctx.ui.checklist("mixed", entries);
+  const visible = () => nodes(view, "select").map(s => s.value);
+  const button = value => nodes(view, "button").find(b => b.value === value);
+  assert.deepEqual(visible(), ["paused", "blocked", "open"]);
+  assert.equal(nodes(view, "progress")[0].value, 1);
+  assert.equal(nodes(view, "progress")[0].max, 4);
+  assert.equal(button("all").children[0], "Show all");
+  button("all").onclick();
+  assert.deepEqual(visible(), statuses.slice().reverse());
+  button("remaining").onclick();
+  assert.equal(button("remaining")["aria-pressed"], "true");
+  assert.equal(visible().length, 3);
+  const finished = ctx.ui.checklist("finished", entries.slice(3));
+  assert.ok(nodes(finished, "small").some(n => n.children[0] === "No remaining items."));
+});

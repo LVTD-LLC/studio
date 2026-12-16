@@ -1274,7 +1274,9 @@
       for (const button of filters.children)
         button.setAttribute("aria-pressed", String(filter === button.value));
       for (const [category, items] of [...Object.entries(Object.groupBy(entries, e => e.category))].reverse()) {
-        const visible = items.filter(e => filter === "all" || e.status === filter);
+        const visible = items.filter(e => filter === "remaining"
+          ? e.status !== "done" && e.status !== "na"
+          : filter === "all" || e.status === filter);
         if (!visible.length) continue;
         const key = id + "/" + filter + "/" + category;
         const group = fold(category);
@@ -1309,15 +1311,19 @@
         }
         groups.append(group);
       }
-      if (!groups.childElementCount) groups.append(note(entries.length ? "No items in this filter." : "Press N to add your first item."));
+      if (!groups.childElementCount) {
+        groups.append(note(!entries.length ? "Press N to add your first item."
+          : filter === "remaining" ? "No remaining items." : "No items in this filter."));
+      }
     }
     const statuses = [["open","Open"], ["blocked","Blocked"], ["paused","Paused"], ["done","In place"], ["na","N/A"]];
-    for (const [value, label] of [["all","All"], ...statuses]) {
-      const button = btn(label + " · " + (value === "all" ? entries.length : count(value)), () => draw(value));
+    const options = statuses.map(([value, label]) => [value, label + " · " + count(value)]);
+    for (const [value, label] of [["remaining", "Remaining · " + (applicable - count("done"))], ["all", "Show all"], ...options]) {
+      const button = btn(label, () => draw(value));
       button.value = value;
       filters.append(button);
     }
-    draw(checkFilters.get(id) || "all");
+    draw(checkFilters.get(id) || "remaining");
     return el("div", "s-checklist",
       box(row(heading(applicable ? count("done") + " of " + applicable + " in place" : "No applicable items"),
         note(count("blocked") + " blocked · " + count("paused") + " paused · " + count("na") + " excluded")), applicable ? progress : "", filters),
