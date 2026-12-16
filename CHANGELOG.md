@@ -1,3 +1,6 @@
+# 2026-12-16 — Agent runtime snapshots
+- Show the installed OpenClaw release, configured default model and last report on agent cards. The optional local collector needs no inbound Gateway connection.
+
 # 2026-12-16 — Checklist implementation notes
 - Save steps in collapsed notes on checklist items and templates. New projects inherit the template notes.
 
