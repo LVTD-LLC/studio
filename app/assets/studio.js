@@ -221,7 +221,8 @@
   function form(action, project, fields, label, values = {}, extra = {}) {
     const f = el("form", "s-form");
     for (const [name, title, options] of fields) {
-      const multi = name === "description" || name === "sql" || (name === "body" && action === "log");
+      const steps = name === "implementation_notes";
+      const multi = steps || name === "description" || name === "sql" || (name === "body" && action === "log");
       const i = document.createElement(
         options ? "select" : multi ? "textarea" : "input",
       );
@@ -238,7 +239,7 @@
       i.required =
         !["external_id", "category", "domain"].includes(name) ||
         action === "cron";
-      if (name === "runner" || name === "description") i.required = false;
+      if (steps || name === "runner" || name === "description") i.required = false;
       if (extra.provider === "github") i.required = name !== "credential";
       i.maxLength =
         name === "sql"
@@ -255,6 +256,12 @@
                   ? 60
                   : name === "runner" ? 100 : 253;
       if (name === "description") i.maxLength = 1000;
+      if (steps) {
+        i.maxLength = 4000;
+        i.setAttribute("aria-label", title);
+        f.append(implementation(i));
+        continue;
+      }
       f.append(el("label", multi ? "s-wide" : "", title, i));
     }
     if (action === "query") f.append(btn("Add query", () => {
@@ -644,9 +651,13 @@
         btn("Save charts", () => run({action:"save_charts", project:p.id,
           charts:order.filter(c => enabled.has(c)).map(c => c.id)}))));
   }
+  function implementation(content) {
+    return el("details", "s-implementation", el("summary", "", "Implementation notes"), content);
+  }
+
   function template(body, saved) {
     const list = el("div", "s-wide");
-    function add(group = "", item = "", description = "") {
+    function add(group = "", item = "", description = "", notes = "") {
       const field = (title, value, max, required = true) => {
         const input = el("input", "");
         input.required = required;
@@ -658,10 +669,16 @@
       };
       const category = field("Group", group, 60),
         task = field("Checklist item", item, 300);
+      const steps = el("textarea", "");
+      steps.setAttribute("aria-label", "Implementation notes");
+      steps.placeholder = "Steps to repeat on the next project (one line)";
+      steps.maxLength = 4000;
+      steps.value = notes;
       const line = row(
         category,
         task,
         field("Description (optional)", description, 1000, false),
+        implementation(steps),
         btn("Remove", () => line.remove()),
       );
       list.append(line);
@@ -678,10 +695,10 @@
     form.onsubmit = (event) => {
       event.preventDefault();
       const lines = [...list.children].map((line) =>
-        [...line.querySelectorAll("input")].map((i) => i.value.trim()),
+        [...line.querySelectorAll("input, textarea")].map((i) => i.value.trim()),
       );
-      if (lines.some((pair) => pair.some((x, index) => (!x && index < 2) || x.includes("\t")))) {
-        notice.textContent = "Enter a group and item. No field may contain tabs.";
+      if (lines.some((pair) => pair.some((x, index) => (!x && index < 2) || /[\t\r\n]/.test(x)))) {
+        notice.textContent = "Enter a group and item. Use one line per field without tabs.";
         notice.scrollIntoView();
         return;
       }
@@ -689,7 +706,7 @@
         return;
       run({
         action: "save_template",
-        body: lines.map((pair) => (pair[2] ? pair : pair.slice(0, 2)).join("\t")).join("\n"),
+        body: lines.map((pair) => pair.slice(0, pair[3] ? 4 : pair[2] ? 3 : 2).join("\t")).join("\n"),
       });
     };
     return el(
@@ -1258,6 +1275,7 @@
     ["category", "Group"],
     ["body", "Item"],
     ["description", "Description (optional)"],
+    ["implementation_notes", "Implementation notes"],
   ];
   function checklist(id, entries) {
     const count = status => entries.filter(e => e.status === status).length;
@@ -1305,8 +1323,9 @@
           const edit = btn("Edit", () => dialog("Edit checklist item",
             form("checklist", id, checklistFields, "Save changes", e, {entry: e.id})));
           edit.setAttribute("aria-label", "Edit " + e.body);
-          const title = el("span", "s-check-" + e.status, e.body);
+          const title = el("div", "s-check-" + e.status, e.body);
           if (e.description) title.append(note(e.description));
+          if (e.implementation_notes) title.append(implementation(el("p", "", e.implementation_notes)));
           group.append(row(title, row(select, edit, remove)));
         }
         groups.append(group);

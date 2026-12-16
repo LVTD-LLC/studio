@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entries(project_id,kind,category,body,description,implementation_notes) SELECT $1,'process',split_part(line,chr(9),1),split_part(line,chr(9),2),split_part(line,chr(9),3),split_part(line,chr(9),4) FROM unnest(string_to_array(coalesce((SELECT body FROM checklist_templates WHERE owner_id=$3),$2),chr(10))) WITH ORDINALITY AS t(line,n) ORDER BY n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1700fd5a57cc8747f2d38e5adde30ef281cd52cff561fe2e76b5e5875544a59a"
+}

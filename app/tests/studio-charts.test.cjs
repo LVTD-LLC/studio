@@ -117,3 +117,18 @@ test("checklist defaults to remaining work and Show all restores every status", 
   const finished = ctx.ui.checklist("finished", entries.slice(3));
   assert.ok(nodes(finished, "small").some(n => n.children[0] === "No remaining items."));
 });
+
+test("implementation notes are collapsed in templates and projects", () => {
+  const template = ctx.ui.template("Analytics\tProxy\t\tTest events", false);
+  const control = nodes(template, "details")[0];
+  assert.ok(control && !control.open);
+  assert.equal(nodes(control, "textarea")[0].value, "Test events");
+  const project = ctx.ui.checklist("notes", [
+    {category:"Analytics", body:"Proxy", status:"open", implementation_notes:"Test <events>"},
+    {category:"Analytics", body:"Other", status:"open"},
+  ]);
+  const notes = nodes(project, "details").filter(d => nodes(d, "summary")[0]?.children[0] === "Implementation notes");
+  assert.equal(notes.length, 1);
+  assert.ok(!notes[0].open);
+  assert.equal(nodes(notes[0], "p")[0].children[0], "Test <events>");
+});

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entries SET implementation_notes=$1 WHERE id=$2 AND kind='process'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c47d9202b4ceb2783c4e6bd166e29c969b4089795b812c577812bd4fddf1a1e"
+}

@@ -485,3 +485,8 @@ body:has(#studio) .container{max-width:1440px}
 .s-chart-options label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 .6rem;flex:1;overflow-wrap:anywhere;cursor:pointer}
 .s-chart-options small{grid-column:2}
 .s-chart-options .btn:disabled{opacity:.35}
+#studio .s-implementation{grid-column:1/-1;min-width:0;font-size:.9rem}
+#studio .s-implementation summary{cursor:pointer}
+#studio .s-implementation p{white-space:pre-wrap;overflow-wrap:anywhere}
+#studio .s-implementation textarea{width:100%;min-height:7rem;margin-top:.5rem}
+#studio .s-template .s-implementation[open]{flex-basis:100%}
