@@ -1,3 +1,6 @@
+# 2026-12-16 — Checklist template editor
+- Browse grouped items, filter by group or search, and edit in a focused dialog. Descriptions wrap and implementation notes stay collapsed until opened.
+
 # 2026-12-16 — Agent runtime snapshots
 - Show the installed OpenClaw release, configured default model and last report on agent cards. The optional local collector needs no inbound Gateway connection.
 

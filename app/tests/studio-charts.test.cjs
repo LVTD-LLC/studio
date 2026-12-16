@@ -78,11 +78,18 @@ test("Google Ads spend uses micros rather than Stripe minor units", () => {
   assert.equal(nodes(ctx.ui.metrics(p),"strong")[0].children[0],"$1.23");
 });
 
-test("template renders optional guidance for old and new rows", () => {
-  const view = ctx.ui.template("SEO\tLegacy\nSEO\tSearch\tVerify domain", false);
-  const fields = nodes(view, "input");
-  assert.deepEqual(fields.map(f => f.value), ["SEO", "Legacy", "", "SEO", "Search", "Verify domain"]);
-  assert.equal(fields[2].required, false);
+test("templates group legacy and described items, filtering without editing", () => {
+  const view = ctx.ui.template("SEO\tLegacy\nAds\tCampaigns\nSEO\tSearch\tVerify domain", false);
+  assert.deepEqual(nodes(view, "h2").map(h => h.children[0]), ["SEO","Ads"]);
+  assert.equal(nodes(view, "article").length, 3);
+  assert.ok(nodes(view, "p").some(p => p.children[0] === "Verify domain"));
+  const search = nodes(view, "input")[0];
+  search.value = "DOMAIN";
+  search.oninput();
+  assert.equal(nodes(view, "article").length, 1);
+  search.value = "";
+  search.oninput();
+  assert.equal(nodes(view, "article").length, 3);
 });
 
 test("paused checklist items keep guidance and count toward readiness", () => {
@@ -122,7 +129,7 @@ test("implementation notes are collapsed in templates and projects", () => {
   const template = ctx.ui.template("Analytics\tProxy\t\tTest events", false);
   const control = nodes(template, "details")[0];
   assert.ok(control && !control.open);
-  assert.equal(nodes(control, "textarea")[0].value, "Test events");
+  assert.equal(nodes(control, "p")[0].children[0], "Test events");
   const project = ctx.ui.checklist("notes", [
     {category:"Analytics", body:"Proxy", status:"open", implementation_notes:"Test <events>"},
     {category:"Analytics", body:"Other", status:"open"},

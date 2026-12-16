@@ -656,70 +656,139 @@
   }
 
   function template(body, saved) {
-    const list = el("div", "s-wide");
-    function add(group = "", item = "", description = "", notes = "") {
-      const field = (title, value, max, required = true) => {
-        const input = el("input", "");
-        input.required = required;
-        input.value = value;
-        input.placeholder = title;
-        input.maxLength = max;
-        input.setAttribute("aria-label", title);
-        return input;
-      };
-      const category = field("Group", group, 60),
-        task = field("Checklist item", item, 300);
-      const steps = el("textarea", "");
-      steps.setAttribute("aria-label", "Implementation notes");
-      steps.placeholder = "Steps to repeat on the next project (one line)";
-      steps.maxLength = 4000;
-      steps.value = notes;
-      const line = row(
-        category,
-        task,
-        field("Description (optional)", description, 1000, false),
-        implementation(steps),
-        btn("Remove", () => line.remove()),
-      );
-      list.append(line);
-      return category;
-    }
-    if (body) for (const line of body.split(/\r?\n/)) add(...line.split("\t"));
-    const form = el(
-      "form",
-      "s-form s-template",
-      list,
-      btn("+ Add item", () => add().focus()),
-      el("button", "btn btn-primary", "Save template"),
-    );
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      const lines = [...list.children].map((line) =>
-        [...line.querySelectorAll("input, textarea")].map((i) => i.value.trim()),
-      );
-      if (lines.some((pair) => pair.some((x, index) => (!x && index < 2) || /[\t\r\n]/.test(x)))) {
-        notice.textContent = "Enter a group and item. Use one line per field without tabs.";
-        notice.scrollIntoView();
+    // Keep source order independent of the grouped, filtered view.
+    const items = body ? body.split(/\r?\n/).map(line => line.split("\t")) : [];
+    const search = el("input", "");
+    search.type = "search";
+    search.value = "";
+    search.placeholder = "Search checklist…";
+    search.setAttribute("aria-label", "Search checklist");
+    const nav = el("nav", "tpl-nav");
+    nav.setAttribute("aria-label", "Checklist groups");
+    const list = el("div", "tpl-list");
+    const status = el("span", "tpl-status");
+    status.setAttribute("role", "status");
+    const add = shortcut("n", btn("+ Add item", () => edit()));
+    const save = btn("Save template", () => {
+      if (!items.length && !confirm("Start new projects without a checklist?")) return;
+      const body = items.map(fields => fields.join("\t")).join("\n");
+      if (new TextEncoder().encode(body).length > 32000) {
+        status.textContent = "Template exceeds 32 KB. Shorten descriptions or notes.";
         return;
       }
-      if (!lines.length && !confirm("Start new projects without a checklist?"))
-        return;
-      run({
-        action: "save_template",
-        body: lines.map((pair) => pair.slice(0, pair[3] ? 4 : pair[2] ? 3 : 2).join("\t")).join("\n"),
+      run({action: "save_template", body});
+    });
+    save.classList.add("btn-primary");
+    save.disabled = true;
+    let active = "";
+    status.textContent = saved ? "Template saved" : "";
+
+    function edit(entry) {
+      const fields = ["Group", "Item name", "Description", "Implementation notes"];
+      const limits = [60, 300, 1000, 4000];
+      const inputs = fields.map((title, i) => {
+        const input = el(i < 2 ? "input" : "textarea", "");
+        input.value = entry?.[i] ?? (i === 0 ? active : "");
+        input.required = i < 2;
+        input.maxLength = limits[i];
+        input.setAttribute("aria-label", title);
+        return input;
       });
-    };
-    return el(
-      "div",
-      "",
+      const groups = el("datalist", "");
+      groups.id = "tpl-groups";
+      for (const name of new Set(items.map(item => item[0]))) groups.append(el("option", "", name));
+      inputs[0].setAttribute("list", groups.id);
+      const error = el("span", "s-error");
+      error.setAttribute("role", "alert");
+      const form = el("form", "s-form tpl-editor", groups,
+        ...inputs.map((input, i) => i === 3 ? implementation(input) : el("label", "", fields[i], input)),
+        error);
+      function finish() {
+        form.closest("dialog").close();
+        save.disabled = false;
+        status.textContent = "Unsaved changes";
+        draw();
+        save.focus({preventScroll:true});
+      }
+      const remove = btn("Remove item", () => {
+        if (!confirm("Remove “" + entry[1] + "” from this template?")) return;
+        items.splice(items.indexOf(entry), 1);
+        finish();
+      });
+      remove.classList.add("tpl-remove");
+      form.append(row(entry ? remove : "", el("button", "btn btn-primary", entry ? "Apply changes" : "Add item")));
+      form.onsubmit = event => {
+        event.preventDefault();
+        const values = inputs.map(input => input.value.trim().replace(/[\r\n\t]+/g, " "));
+        for (const [i, value] of values.entries()) {
+          if ((!value && i < 2) || new TextEncoder().encode(value).length > limits[i]) {
+            error.textContent = fields[i] + (value ? " exceeds " + limits[i] + " bytes." : " is required.");
+            if (i === 3) inputs[i].closest("details").open = true;
+            inputs[i].focus();
+            return;
+          }
+        }
+        while (!values.at(-1)) values.pop();
+        if (entry) items[items.indexOf(entry)] = values;
+        else items.push(values);
+        if (active) active = values[0];
+        search.value = "";
+        finish();
+      };
+      dialog(entry ? "Edit item" : "New checklist item", form);
+    }
+
+    function draw() {
+      const groups = new Map();
+      for (const item of items) {
+        if (!groups.has(item[0])) groups.set(item[0], []);
+        groups.get(item[0]).push(item);
+      }
+      if (!groups.has(active)) active = "";
+      add.disabled = items.length >= 100;
+      nav.replaceChildren();
+      list.replaceChildren();
+      function filter(name, count) {
+        const button = btn(name || "All items", () => {
+          active = name;
+          draw();
+          nav.querySelector('[aria-pressed="true"]').focus();
+          list.scrollIntoView?.({block: "start"});
+        });
+        button.append(note(String(count)));
+        button.setAttribute("aria-pressed", String(active === name));
+        nav.append(button);
+      }
+      filter("", items.length);
+      const query = search.value.trim().toLowerCase();
+      for (const [name, entries] of groups) {
+        filter(name, entries.length);
+        if (active && name !== active) continue;
+        const matches = entries.filter(entry => entry.some(field => field.toLowerCase().includes(query)));
+        if (!matches.length) continue;
+        const section = el("section", "tpl-group", el("h2", "", name, note(String(matches.length))));
+        for (const entry of matches) {
+          const [, title, description, steps] = entry;
+          const copy = el("div", "", el("h3", "", title));
+          if (description) copy.append(el("p", "", description));
+          if (steps) copy.append(implementation(el("p", "", steps)));
+          const change = btn("Edit", () => edit(entry));
+          change.setAttribute("aria-label", "Edit " + title);
+          section.append(el("article", "", copy, change));
+        }
+        list.append(section);
+      }
+      if (!list.childElementCount) list.append(el("p", "tpl-empty",
+        items.length ? "No matches. Try another search or group." : "Add the first item to your template."));
+    }
+    search.oninput = draw;
+    draw();
+    return el("div", "s-template",
       shortcut("p", link("← Portfolio", "")),
       el("h1", "", "Checklist template"),
-      note(
-        "New projects get a copy. Existing projects stay unchanged. Up to 100 items.",
-      ),
-      saved ? el("p", "", "Template saved.") : "",
-      form,
-    );
+      el("p", "tpl-intro", "New projects start with this checklist. Changes won’t affect existing projects."),
+      el("div", "tpl-tools", search, status, add, save),
+      el("div", "tpl-layout", nav, list));
   }
 
   function portfolio(items) {
