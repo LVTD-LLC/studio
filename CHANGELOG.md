@@ -1,3 +1,6 @@
+# 2026-12-16 — Project checklists
+- Search within status filters, track progress by group, and update statuses alongside readable item descriptions. Move removal into the editor and compact the project navigation on phones.
+
 # 2026-12-16 — Checklist template editor
 - Browse grouped items, filter by group or search, and edit in a focused dialog. Descriptions wrap and implementation notes stay collapsed until opened.
 

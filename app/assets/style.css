@@ -360,19 +360,6 @@ img.account-avatar { object-fit: cover; }
 .s-form label{flex:1 1 155px;font-size:.86rem}
 .s-task{justify-content:flex-start;flex-wrap:nowrap;cursor:pointer}
 .s-task:has(:checked){text-decoration:line-through;color:var(--fg-muted)}
-.s-checklist progress{width:100%;height:.65rem;accent-color:var(--accent)}
-.s-checklist .s-card .s-row:last-child{justify-content:flex-start;margin:1rem 0 0}
-.s-checklist button{font-size:.82rem;padding:.4rem .65rem}
-.s-checklist [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
-#studio .s-checks details{background:var(--card);border:1px solid var(--border);border-radius:.9rem;margin:.9rem 0;padding:0 1.2rem}
-#studio .s-checks summary{padding:1rem 0;color:var(--fg)}
-.s-checks summary small{float:right}
-.s-checks details>.s-row{border-top:1px solid var(--border);margin:0;padding:.4rem 0}
-.s-checks .s-row span{flex:1 1 16rem}
-.s-checks button{color:var(--fg-muted);border:0;background:none}
-.s-check-done,.s-check-na{color:var(--fg-muted)}
-.s-checks span small{display:block;color:var(--fg-muted);font-weight:400;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:.25rem}
-.s-check-paused,.s-check-blocked{color:var(--accent);font-weight:600}
 #studio input[type=checkbox]{width:1.1rem;height:1.1rem;accent-color:var(--accent);flex:none}
 .s-form input,.s-form textarea,#studio select{display:block;width:100%;margin-top:.25rem;padding:.65rem;background:var(--bg);color:var(--fg);border:1px solid var(--border-strong);border-radius:8px;font:inherit}
 #studio .s-row select{width:auto;padding:.3rem;font-size:.84rem}
@@ -527,4 +514,64 @@ body:has(#studio) .container{max-width:1440px}
  .tpl-status:empty{display:none}
  #studio .tpl-group article,#studio .tpl-group h2{padding:.9rem 1rem;gap:.6rem}
  .tpl-group .btn{height:38px}
+}
+
+/* Project checklist */
+.check-nav{display:none!important}
+.check-heading,.check-summary,.check-actions,.check-filters{display:flex;align-items:center;gap:.6rem}
+.check-heading,.check-summary{justify-content:space-between}
+#studio .check-heading h1{margin:0}
+.check-summary{margin:1.55rem 0 1.15rem;gap:2rem}
+.check-meter{flex:1}
+.check-meter .s-row{margin:0 0 .5rem}
+#studio .check-meter h2{margin:0;font-size:1rem;letter-spacing:-.02em}
+.check-meter strong{font:600 .85rem var(--mono);color:var(--accent)}
+.check-meter progress{display:block;width:100%;height:.45rem;appearance:none;border:0;border-radius:1rem;background:var(--border);overflow:hidden}
+.check-meter progress::-webkit-progress-bar{background:var(--border)}
+.check-meter progress::-webkit-progress-value{background:var(--accent);border-radius:1rem}
+.check-meter progress::-moz-progress-bar{background:var(--accent)}
+#studio .check-summary input{width:36%;font:inherit;font-size:.92rem}
+.check-filters{flex-wrap:wrap;gap:.4rem;padding-bottom:1.25rem}
+.check-filters .btn{font-size:.84rem;padding:0 .7rem;border-radius:2rem;border-color:var(--border);gap:.5rem}
+#studio .check-filters small{font-size:.74rem}
+.check-filters [aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+#studio .check-filters [aria-pressed=true] small{color:inherit}
+#studio .s-checks>details{background:var(--card);border:1px solid var(--border);border-radius:14px;margin:0 0 1.25rem;padding:0;overflow-wrap:anywhere}
+#studio .s-checks>details>summary{padding:.9rem 1.3rem;color:var(--fg);font-size:1.06rem;letter-spacing:-.02em;border-radius:13px;background:color-mix(in srgb,var(--fg) 3%,var(--card))}
+#studio .s-checks>details[open]>summary{border-radius:13px 13px 0 0}
+#studio .s-checks>details>summary::marker{font-size:.8rem;color:var(--fg-muted)}
+#studio .s-checks summary small{float:right;padding:.1rem .6rem;border:1px solid var(--border);background:var(--bg);border-radius:2rem;letter-spacing:0}
+#studio .s-checks article{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1.6rem;align-items:start;padding:1.15rem 1.3rem}
+.check-copy h3{margin:0;font:600 1rem/1.45 var(--font);letter-spacing:-.02em;white-space:pre-wrap}
+#studio .check-copy p{margin:.3rem 0 0;font-size:.91rem;line-height:1.55;color:color-mix(in srgb,var(--fg-muted) 78%,var(--fg))}
+#studio .check-copy details{padding:.55rem 0 0;border:none;font-size:.85rem}
+#studio .check-copy details p{padding:1rem;border-radius:.65rem;background:var(--bg);border:1px solid var(--border);margin-top:.65rem}
+.check-actions .btn{font-size:.85rem}
+#studio .check-actions select{font:600 .85rem var(--font);width:7.25rem;height:34px;margin:0;padding:0 .55rem;cursor:pointer;background:var(--bg)}
+#studio .check-actions .check-done{color:light-dark(#116745,#73d8ac);background:light-dark(#ecf9f2,#112b21)}
+#studio .check-actions .check-blocked{color:light-dark(#aa2828,#ff9991);background:light-dark(#fff0ee,#331b1a)}
+#studio .check-actions .check-paused{color:light-dark(#815100,#fac76a);background:light-dark(#fff6e2,#322719)}
+#studio .check-actions .check-na{color:var(--fg-muted)}
+#studio dialog:has(.s-implementation){max-height:90dvh;overflow:auto}
+@media(max-width:980px){
+ #studio .s-checks article{gap:.8rem;padding:1rem}
+ .check-summary{gap:1rem}
+}
+@media(max-width:800px){
+ .check-workspace .s-tabs>a{display:none}
+ .check-workspace .s-tabs{display:flex;align-items:center;justify-content:space-between;gap:.7rem;border-bottom:1px solid var(--border);padding-bottom:.8rem}
+ .check-workspace .s-project{margin:0;min-width:0;overflow-wrap:anywhere}
+ #studio .check-workspace .s-project a{padding:0}
+ #studio .check-workspace .s-project a:first-child{font-size:1.1rem}
+ #studio .check-nav{display:block!important;width:auto;max-width:48%;font-size:.87rem}
+}
+@media(max-width:660px){
+ .check-summary{display:grid;grid-template-columns:100%;justify-items:stretch;margin:1.1rem 0 .8rem}
+ #studio .check-summary input{width:100%;min-width:0;font-size:1rem;justify-self:stretch}
+ .check-filters{flex-wrap:nowrap;overflow-x:auto;padding:.2rem .15rem 1rem}
+ #studio .s-checks article{grid-template-columns:100%}
+ #studio .s-checks>details>summary{padding:.85rem 1rem}
+ .check-actions{justify-content:space-between}
+ #studio .check-actions select,.check-actions .btn{height:40px}
+ .check-heading kbd{display:none}
 }
