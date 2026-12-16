@@ -295,6 +295,27 @@
   const dayMs = 86400000;
   const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
   const ranges = new Map();
+  function health(p, compact = false) {
+    const sources = Object.entries(p.sources || {});
+    const stale = sources.filter(([,v]) => !v.synced || Date.now() - Date.parse(v.synced) > 36 * 3600000)
+      .map(([k]) => sourceTypes[k]?.[0] || k);
+    const events = p.sources?.sentry?.snapshot?.events;
+    const day = iso(Date.now() - dayMs);
+    const last = events?.[day];
+    const previous = events?.[iso(Date.now() - 2 * dayMs)];
+    const parts = [];
+    if (stale.length) parts.push(compact ? stale.length + " late" : "Sync overdue or pending: " + stale.join(", "));
+    else if (!compact) parts.push(sources.length + " sources synced within 36h");
+    if (last == null) parts.push("No error data");
+    else {
+      const trend = previous == null || last === previous ? "" : last > previous ? " ↑" : " ↓";
+      parts.push(last + (last === 1 ? " error" : " errors") + (compact ? trend : " on " + day + (previous == null ? "" : " vs " + previous + " previous day")));
+    }
+    const a = link(parts.join(" · "), p.id + "/data");
+    a.className = "pulse-health" + (stale.length || last > previous ? " attention" : "");
+    a.title = "Yesterday’s Sentry events vs the prior day. Check source freshness in Data.";
+    return a;
+  }
   function overview(p) {
     const today = Date.parse(iso(Date.now()));
     const end = iso(today - dayMs);
@@ -352,21 +373,73 @@
     }
     picker.onchange = from.onchange = to.onchange = draw;
     draw();
-    return el("section", "overview",
+    return el("section", "overview", health(p),
       el("div", "overview-tools", caption, info, layout, picker), controls, charts);
   }
 
-  function plot(label, days, currency, windowRange, gauge = false, risk = false, provider) {
-    const all = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
-    const entries = windowRange
-      ? all.filter(([day]) => day >= windowRange.start && day <= windowRange.through)
-      : all.slice(-30);
+  const shortNames = {
+    codebases_generated: "Builds", codebases: "Builds", nonstaff_codebases: "User builds",
+    verified_signups: "Verified", failed_builds: "Failures", links_first_seen: "New links",
+    sites_added: "New sites", pages_first_seen: "New pages", projects_added: "New listings",
+    repos_parsed: "Parsed", lists_added: "New lists", reviews_run: "Reviews",
+    below_five: "Under 5★", five_star: "5 stars", repo_update_emails_sent: "Updates",
+    "github:pulls": "PRs", listmonk: "Subs", directory: "Listings", sentry: "Errors",
+    mailgun: "Emails", "google-ads": "Ad spend", "openseo:Impressions": "Impr.",
+  };
+  function describe(c) {
+    const [provider] = c.id.split(":");
+    const key = c.id.split(":").at(-1);
+    const net = c.balance && !c.id.startsWith("posthog-");
+    const name = (Object.hasOwn(shortNames,c.id) && shortNames[c.id]) || (provider === "postgres" && Object.hasOwn(shortNames,key) && shortNames[key])
+      || (c.balance && !net ? "Visitors" : c.label.replace(/^Closing · /, ""));
+    const method = net ? "Net change between adjacent days, not gross additions."
+      : c.balance ? "Distinct pageview IDs per day. Headline shows the latest day. Trends compare daily averages."
+      : "Daily values. Headline sums reported days.";
+    const source = sourceTypes[provider];
+    return { ...c, provider, net, name: (net ? "Δ " : "") + name,
+      description: source[0] + " · " + c.label + ". " + (provider === "postgres" ? "" : source[2] + ". ") + method };
+  }
+  function help(description) {
+    const b = el("button", "metric-help", "?");
+    b.type = "button";
+    b.setAttribute("aria-label", description);
+    const tip = el("div", "metric-tip", description);
+    tip.hidden = true;
+    const hide = () => { tip.hidden = true; };
+    const show = () => {
+      tip.hidden = false;
+      const r = b.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left - 20)) + "px";
+      tip.style.top = (r.bottom + tip.offsetHeight + 10 < innerHeight ? r.bottom + 5 : r.top - tip.offsetHeight - 5) + "px";
+    };
+    b.onmouseenter = b.onfocus = b.onclick = show;
+    b.onmouseleave = b.onblur = hide;
+    b.onkeydown = e => { if (e.key === "Escape") hide(); };
+    return el("div", "metric-hint", b, tip);
+  }
+  function plot(c, windowRange) {
+    const {name:label, provider, currency} = c;
+    const gauge = c.balance && !c.net;
+    const risk = c.id === "sentry" || c.id.endsWith(":failed_builds");
+    const days = {};
+    for (const [day,n] of Object.entries(c.days)) {
+      if (!Number.isFinite(Date.parse(day)) || !Number.isFinite(n)) continue;
+      if (!c.net) days[day] = n;
+      else {
+        const previous = c.days[iso(Date.parse(day) - dayMs)];
+        if (Number.isFinite(previous)) days[day] = n - previous;
+      }
+    }
+    const all = Object.entries(days).sort(([a],[b]) => a.localeCompare(b));
+    const through = windowRange?.through || all.at(-1)?.[0];
+    const start = windowRange?.start || (through && iso(Date.parse(through) - 29 * dayMs));
+    const entries = all.filter(([day]) => day >= start && day <= through);
     const cls = windowRange ? "s-metric data-" + provider : "s-metric";
-    const titleRow = windowRange
-      ? el("div", "overview-label", el("h3", "", label), note(sourceTypes[provider][0]))
-      : note(label);
+    const title = el("div", "metric-name", el(windowRange ? "h3" : "small", "", label),
+      help(c.description + (entries.length ? " " + entries.length + " days reported through " + entries.at(-1)[0] + "." : "")));
+    const titleRow = windowRange ? el("div", "overview-label", title, note(sourceTypes[provider][0])) : title;
     if (!entries.length)
-      return el("div", cls, titleRow, note("No data in this range"));
+      return el("div", cls, titleRow, note(c.net ? "Need adjacent days" : "No data in this range"));
     const a = entries.map(([, n]) => n);
     const fmt = currency
       ? new Intl.NumberFormat(undefined, { style: "currency", currency })
@@ -375,24 +448,21 @@
       fmt.format(
         n / (currency ? 10 ** fmt.resolvedOptions().maximumFractionDigits : 1),
       );
-    const current = total(a.slice(-7)),
-      prior = total(a.slice(-14, -7)),
+    const recent = all.filter(([day]) => day <= through).slice(-14);
+    const week = rows => total(rows.map(([,n]) => n)) / (gauge ? 7 : 1);
+    const current = week(recent.slice(-7)),
+      prior = week(recent.slice(-14,-7)),
       diff = current - prior;
     const up = diff > 0;
     const comparable =
-      !gauge && !windowRange && a.length >= 14 &&
-      entries
-        .slice(-14)
-        .every(
-          ([day], i) =>
-            Date.parse(day) - Date.parse(entries.at(-14)[0]) === i * 86400000,
-        );
+      recent.length === 14 && recent.every(([day], i) =>
+        Date.parse(through) - Date.parse(day) === (13 - i) * dayMs);
     const delta = !comparable
       ? ""
       : !diff
         ? "0%"
-        : (up ? "↑ " : "↓ ") +
-          (prior
+        : (up ? "+" : "-") +
+          (prior > 0 && !c.net
             ? Math.round(Math.abs(diff / prior) * 100) + "%"
             : format(Math.abs(diff)));
     const meter = el(
@@ -403,7 +473,7 @@
         "div",
         "",
         el("strong", "", format(gauge ? a.at(-1) : total(a))),
-        el("span", !diff ? "" : up !== risk ? "gain" : "loss", delta),
+        el("span", !diff ? "" : up !== risk ? "gain" : "loss", (windowRange && delta ? "Last 7d vs prior 7d: " : "") + delta),
       ),
     );
     if (windowRange) {
@@ -412,11 +482,13 @@
       if (entries.length !== expected) meter.append(note(
         "Partial · " + entries.length + " of " + expected + " days available"));
     }
-    if (entries.length === 1) {
-      meter.append(note(entries[0][0]));
-      return meter;
-    }
-    meter.title =
+    const last = (windowRange ? entries : all).findLast(([,n]) => n !== 0)?.[0];
+    const stamp = last ? (c.net ? "Changed " : "Last ") + (windowRange ? last : last.slice(5)) : c.net ? "No change" : "No activity";
+    const lag = !windowRange && Date.parse(through) < Date.parse(iso(Date.now())) - 2 * dayMs;
+    const activity = el("small", lag ? "metric-last attention" : "metric-last",
+      lag ? "To " + through.slice(5) : stamp);
+    meter.append(activity);
+    meter.children[1].title =
       entries[0]?.[0] +
       " – " +
       entries.at(-1)?.[0] +
@@ -425,102 +497,77 @@
         : "");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 124 30");
-    if (windowRange) {
-      svg.setAttribute("preserveAspectRatio", "none");
-      svg.setAttribute("aria-label", label + " · " + format(gauge ? a.at(-1) : total(a)));
-    }
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-label", label + " · " + format(gauge ? a.at(-1) : total(a)));
     const min = Math.min(...a, 0),
       range = Math.max(...a, 0) - min || 1;
+    const count = 1 + (Date.parse(through) - Date.parse(start)) / dayMs;
     const points = a.map((n, i) => [
-      windowRange
-        ? 2 + 120 * ((Date.parse(entries[i][0]) - Date.parse(windowRange.start)) / dayMs + .5) /
-          (1 + (Date.parse(windowRange.through) - Date.parse(windowRange.start)) / dayMs)
-        : 2 + (120 * i) / (a.length - 1),
+      2 + 120 * ((Date.parse(entries[i][0]) - Date.parse(start)) / dayMs + .5) / count,
       27 - (24 * (n - min)) / range,
     ]);
-    if (windowRange) {
-      const count = 1 + (Date.parse(windowRange.through) - Date.parse(windowRange.start)) / dayMs;
-      const baseline = 27 - (24 * -min) / range;
-      const bars = new Map();
-      points.forEach(([x, y], i) => {
-        const bar = document.createElementNS(svg.namespaceURI, "rect");
-        const width = Math.min(12, 96 / count);
-        bar.setAttribute("opacity", "0.78");
-        bar.setAttribute("x", x - width / 2);
-        bar.setAttribute("width", width);
-        bar.setAttribute("y", Math.min(y, baseline));
-        bar.setAttribute("height", Math.max(.25, Math.abs(y - baseline)));
-        bars.set(entries[i][0], bar);
-        const title = document.createElementNS(svg.namespaceURI, "title");
-        title.textContent = entries[i][0] + " · " + format(a[i]);
-        bar.append(title);
-        svg.append(bar);
-      });
-      const readout = note("");
-      const boundsLabel = format(Math.min(...a)) + " – " + format(Math.max(...a));
-      const scale = note("Daily range: " + boundsLabel);
-      let cursor = count - 1, active;
-      svg.setAttribute("role", "slider");
-      svg.setAttribute("tabindex", "0");
-      svg.setAttribute("aria-valuemin", "0");
-      svg.setAttribute("aria-valuemax", count - 1);
-      const inspect = (index, visible = true) => {
-        cursor = Math.max(0, Math.min(count - 1, index));
-        const day = iso(Date.parse(windowRange.start) + cursor * dayMs);
-        const value = day + " · " + (Object.hasOwn(days, day) ? format(days[day]) : "No data");
-        active?.setAttribute("opacity", "0.78");
-        active = bars.get(day);
-        active?.setAttribute("opacity", visible ? "1" : "0.78");
-        svg.setAttribute("aria-valuenow", cursor);
-        svg.setAttribute("aria-valuetext", value);
-        readout.textContent = visible ? value : "";
-        scale.hidden = visible;
-      };
-      inspect(cursor, false);
-      svg.onfocus = () => inspect(cursor);
-      svg.onblur = () => inspect(cursor, false);
-      svg.onkeydown = (event) => {
-        const offsets = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, Home:-count, End:count};
-        if (!Object.hasOwn(offsets, event.key)) return;
-        event.preventDefault();
-        inspect(cursor + offsets[event.key]);
-      };
-      svg.onpointermove = (event) => {
-        const bounds = svg.getBoundingClientRect();
-        inspect(Math.floor(((event.clientX - bounds.left) * 124 / bounds.width - 2) * count / 120));
-      };
-      svg.onpointerleave = () => inspect(cursor, document.activeElement === svg);
-      meter.append(svg, el("div", "overview-axis", note(windowRange.start), scale, readout, note(windowRange.through)));
+    if (!windowRange) {
+      svg.setAttribute("role","img");
+      svg.setAttribute("class", "mini-bars");
+    }
+    const baseline = 27 - (24 * -min) / range;
+    const bars = new Map();
+    points.forEach(([x, y], i) => {
+      const bar = document.createElementNS(svg.namespaceURI, "rect");
+      const width = Math.min(12, 96 / count);
+      bar.setAttribute("opacity", "0.78");
+      bar.setAttribute("x", x - width / 2);
+      bar.setAttribute("width", width);
+      bar.setAttribute("y", Math.min(y, baseline));
+      bar.setAttribute("height", Math.max(.25, Math.abs(y - baseline)));
+      if (a[i] < 0 || (risk && a[i])) bar.setAttribute("fill", "var(--danger,#d35f41)");
+      else if (!windowRange && Date.parse(through) - Date.parse(entries[i][0]) >= 7 * dayMs)
+        bar.setAttribute("fill", "var(--fg-muted)");
+      bars.set(entries[i][0], bar);
+      const title = document.createElementNS(svg.namespaceURI, "title");
+      title.textContent = entries[i][0] + " · " + format(a[i]);
+      bar.append(title);
+      svg.append(bar);
+    });
+    if (!windowRange) {
+      meter.append(svg);
       return meter;
     }
-    for (const [line, color] of [
-      [points, "var(--border-strong)"],
-      [
-        points.slice(-8),
-        comparable && diff ? (up ? "#169368" : "#d35f41") : "var(--accent)",
-      ],
-    ]) {
-      const path = document.createElementNS(svg.namespaceURI, "polyline");
-      path.setAttribute("points", line.join(" "));
-      path.setAttribute("stroke", color);
-      path.setAttribute("fill", "none");
-      path.setAttribute("stroke-width", "2");
-      path.setAttribute("stroke-linejoin", "round");
-      svg.append(path);
-    }
-    points.forEach(([x], i) => {
-      const hit = document.createElementNS(svg.namespaceURI, "rect");
-      const title = document.createElementNS(svg.namespaceURI, "title");
-      const width = 120 / Math.max(1, a.length - 1);
-      title.textContent = entries[i][0] + " · " + format(a[i]);
-      hit.setAttribute("x", x - width / 2);
-      hit.setAttribute("width", width);
-      hit.setAttribute("height", "30");
-      hit.setAttribute("fill", "transparent");
-      hit.append(title);
-      svg.append(hit);
-    });
-    meter.append(svg);
+    const readout = note("");
+    const boundsLabel = format(Math.min(...a)) + " – " + format(Math.max(...a));
+    const scale = note("Daily range: " + boundsLabel);
+    let cursor = count - 1, active;
+    svg.setAttribute("role", "slider");
+    svg.setAttribute("tabindex", "0");
+    svg.setAttribute("aria-valuemin", "0");
+    svg.setAttribute("aria-valuemax", count - 1);
+    const inspect = (index, visible = true) => {
+      cursor = Math.max(0, Math.min(count - 1, index));
+      const day = iso(Date.parse(windowRange.start) + cursor * dayMs);
+      const value = day + " · " + (Object.hasOwn(days, day) ? format(days[day]) : "No data");
+      active?.setAttribute("opacity", "0.78");
+      active = bars.get(day);
+      active?.setAttribute("opacity", visible ? "1" : "0.78");
+      svg.setAttribute("aria-valuenow", cursor);
+      svg.setAttribute("aria-valuetext", value);
+      readout.textContent = visible ? value : "";
+      scale.hidden = visible;
+    };
+    inspect(cursor, false);
+    svg.onfocus = () => inspect(cursor);
+    svg.onblur = () => inspect(cursor, false);
+    svg.onkeydown = (event) => {
+      const offsets = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, Home:-count, End:count};
+      if (!Object.hasOwn(offsets, event.key)) return;
+      event.preventDefault();
+      inspect(cursor + offsets[event.key]);
+    };
+    svg.onpointermove = (event) => {
+      const bounds = svg.getBoundingClientRect();
+      inspect(Math.floor(((event.clientX - bounds.left) * 124 / bounds.width - 2) * count / 120));
+    };
+    svg.onpointerleave = () => inspect(cursor, document.activeElement === svg);
+    meter.append(svg, el("div", "overview-axis", note(windowRange.start), scale, readout, note(windowRange.through)));
     return meter;
   }
   function table(rows) {
@@ -580,9 +627,9 @@
           add("stripe", "Payments", Object.fromEntries(Array.from({ length: d.day_count || 30 },
             (_, i) => [iso(Date.parse(d.from) + dayMs * i), 0])));
       } else if (provider === "listmonk") {
-        add(provider, "Subscribers", d.confirmed);
+        add(provider, "Confirmed subscribers", d.confirmed, null, true);
       } else if (provider === "directory") {
-        add(provider, "Projects listed", d.listed);
+        add(provider, "Projects listed", d.listed, null, true);
       } else if (d.rows) {
         for (const [name, {rows}] of [["", d], ...Object.entries(d.reports || {})]) {
           for (const key of Object.keys(rows[0] || {}).sort()) {
@@ -606,7 +653,7 @@
       }
       charts.push({ id: "github:pulls", label: "PRs shipped", days });
     }
-    return charts;
+    return charts.map(describe);
   }
   function selectedCharts(p, all) {
     if (!p.charts) return all;
@@ -616,29 +663,24 @@
   }
   function metrics(p, full = null, all = catalog(p)) {
     const grid = el("div", "s-metrics");
-    for (const c of full ? all : selectedCharts(p, all).slice(0, 8)) {
-      if (c.id !== "listmonk" && c.id !== "directory") {
-        const chart = plot(c.id.endsWith(":visitors") ? c.label + " · latest" : c.label, c.days, c.currency, full, c.balance, ["sentry", "mailgun", "google-ads"].includes(c.id), c.id.split(":")[0]);
-        if (c.id === "google-ads" && !full) {
-          const ads = p.sources["google-ads"].snapshot;
-          chart.append(note(ads.clicks + " clicks · " + ads.impressions + " impressions"));
-        }
-        if (c.id === "sentry") {
-          const last = Object.entries(p.sources.sentry.snapshot.issues || {}).sort().at(-1);
-          if (last && (!full || (last[0] >= full.start && last[0] <= full.through)))
-            chart.append(note(last[1] + " distinct issues · " + last[0]));
-        }
-        grid.append(chart);
-        continue;
-      }
-      const range = full && full.preset !== "custom" ? {
+    const chosen = selectedCharts(p, all);
+    const available = c => !c.net || Object.keys(c.days).length > 1;
+    const order = full ? [...chosen, ...all.filter(c => !chosen.includes(c))].filter(available)
+      : chosen.filter(available).slice(0,8);
+    for (const c of order) {
+      const shifts = c.id === "listmonk" || c.id === "directory";
+      const range = shifts && full && full.preset !== "custom" ? {
         start: full.preset === "ytd" ? full.start : iso(Date.parse(full.start) + dayMs),
         through: iso(Date.parse(full.through) + dayMs),
       } : full;
-      const label = c.id === "listmonk" ? "Confirmed subscribers" : c.label;
-      grid.append(plot(full ? label + " · latest in range" : c.label, c.days, null, range, true, false, c.id));
+      const chart = plot(c,range);
+      if (full && c.id === "sentry") {
+        const last = Object.entries(p.sources.sentry.snapshot.issues || {}).sort().filter(([day]) => day >= full.start && day <= full.through).at(-1);
+        if (last) chart.append(note(last[1] + " distinct issues · " + last[0]));
+      }
+      grid.append(chart);
     }
-    if (full || !p.charts) {
+    if (full) {
       for (const [provider, s] of Object.entries(p.sources || {})) {
         if (provider === "github") continue;
         if (!s.snapshot) grid.append(note(provider + " · pending"));
@@ -648,6 +690,7 @@
           grid.append(note(s.snapshot.clicks + " clicks · " + s.snapshot.impressions + " impressions"));
       }
     }
+    if (!grid.childElementCount && chosen.length) grid.append(note("Awaiting daily history"));
     if (!grid.childElementCount)
       grid.append(all.length ? note("No charts selected") : link("Connect data", p.id + "/data"));
     if (full) grid.classList.add("s-large");
@@ -686,7 +729,7 @@
     if (!all.length && !p.charts)
       return box(note("No charts available yet. Connect a source or wait for its first sync."), link("View data sources", p.id + "/data"));
     return box(
-      note("Projects shows the first 8 available charts in your chosen order. Overview always shows all charts."),
+      note("Projects shows the first 8 available charts in your chosen order. Overview follows this order, then shows the rest. Balances need two adjacent days."),
       list,
       row(btn("Restore defaults", () => run({action:"reset_charts", project:p.id}, onSaved)),
         btn("Save charts", () => run({action:"save_charts", project:p.id,
@@ -855,7 +898,7 @@
         add,
       ),
       note(
-        "Up to 30 reported days per series · arrows compare last 7 vs previous 7",
+        "30 days per source · changes compare the latest 7 days with the prior 7 · Δ net change · dates MM-DD",
       ),
     );
     if (!items.length) out.append(heading("Create your first project."));
@@ -871,7 +914,7 @@
             "div",
             "",
             heading(a),
-            note(p.pending + " open · " + p.ready + "/" + p.total + " checks"),
+            note(p.pending + " open · " + p.ready + "/" + p.total + " checks"), health(p,true),
           ),
           metrics(p, null, all),
         ),
@@ -1439,7 +1482,7 @@
     if (provider === "postgres") {
       const rows = d?.rows || [];
       body.append(fold("SQL editor",
-        note("Up to 8 queries. Start each additional query with -- report: trials on its own line, then SELECT on the next. Name a report Closing for end-of-day balances instead of sums. Run & save replaces all queries."),
+        note("Up to 8 queries. Start each additional query with -- report: trials on its own line, then SELECT on the next. Name a report Closing to chart net daily changes from end-of-day balances. Run & save replaces all queries."),
         form("query", p.id, [["sql", "Read-only SQL"]], "Run & save", s, {provider})),
         fold("Results · " + rows.length + " rows", table(rows)));
       for (const [name, report] of Object.entries(d?.reports || {}))
@@ -1448,13 +1491,9 @@
     }
     if (!d) return el("p", "data-body", "Waiting for the first sync.");
     const meters = el("div", "s-metrics");
-    const gauge = provider === "directory" || provider === "listmonk";
     for (const c of charts) {
-      if (!c.days || c.id.split(":")[0] !== provider) continue;
-      const n = Math.min(30, Object.keys(c.days).length);
-      const latest = gauge || c.balance;
-      const label = c.label + (latest ? " · latest" : n ? " · " + n + "d" : "");
-      const meter = plot(label, c.days, c.currency, null, latest, ["sentry","google-ads"].includes(provider));
+      if (!c.days || c.provider !== provider) continue;
+      const meter = plot(c,null);
       meter.querySelector?.("svg")?.setAttribute("preserveAspectRatio", "none");
       meters.append(meter);
     }
@@ -1841,11 +1880,11 @@
       nav.append(a);
     }
     shortcuts.set("h", () => go(id + "/charts"));
-    if (!page || page === "data" || page === "checklist") {
+    {
       const switcher = el("select", "check-nav");
       switcher.setAttribute("aria-label", "Project section");
       for (const [path, , label] of [["", "", "Overview"], ...tabs, ["edit", "", "Edit project"]])
-        switcher.add(new Option(label, path));
+        switcher.add(Object.assign(el("option", "", label), { value: path }));
       switcher.value = page || "";
       switcher.onchange = () => go(id + (switcher.value ? "/" + switcher.value : ""));
       workspace.classList.add("check-workspace");

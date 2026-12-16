@@ -1,3 +1,7 @@
+# 2026-12-16 — Portfolio pulse and weekly reports
+- Single-row project charts, daily bars, net changes, source tooltips, last activity and Sentry/sync signals. Unified mobile project navigation and clearer forms, tables and activity.
+- API and MCP: weekly and last_week read one or all projects with comparative data and recent shipping samples.
+
 # 2026-12-16 — PostHog history
 - Fetch all 366 completed days instead of the oldest 100. Show daily unique visitors alongside pageviews, using the latest day rather than summing returning visitors.
 

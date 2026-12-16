@@ -807,3 +807,46 @@ body:has(#studio) .container{max-width:1440px}
  .ag-panels .ag-panel{padding:16px}
  .ag-status{padding:3px 6px;font-size:12px}
 }
+
+/* Portfolio: one strip per project, with a local scroll area on narrow screens. */
+#studio .s-line{grid-template-columns: minmax(155px,16%) minmax(0,1fr);gap:1rem;padding:.95rem .6rem;border-radius:.6rem}
+#studio .s-line:is(:hover,:focus-within),.s-chart-options .s-row:hover{background:var(--bg-soft)}
+#studio .s-line h2{margin:0 0 .25rem;font-size:1.04rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#studio .s-line h2 a{color:var(--fg)}
+#studio .s-line h2 a:hover{color:var(--accent)}
+#studio .s-line .s-metrics{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(106px,1fr);gap:.68rem;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding:.22rem 0}
+.s-line .s-metric{scroll-snap-align:start}
+.metric-name{display:flex;align-items:center;gap:.3rem;min-width:0}
+#studio .s-line small,#studio .s-metric .metric-last{font:500 .77rem/1.5 var(--font);text-transform:none}
+#studio .metric-name small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;text-transform:capitalize}
+.metric-help{display:block;border:1px solid var(--border-strong);color:var(--fg-muted);background:var(--card);border-radius:50%;width:1rem;height:1rem;padding:0;cursor:help;font:600 .68rem/1 var(--font)}
+.metric-help:is(:hover,:focus-visible){color:var(--accent);border-color:currentColor}
+.metric-tip{position:fixed;z-index:100;width:min(17rem,90vw);border:1px solid var(--border-strong);border-radius:.7rem;box-shadow:var(--shadow);background:var(--card);padding:.8rem;color:var(--fg);font:500 .88rem/1.48 var(--font);pointer-events:none}
+.s-line .s-metric>div:nth-child(2){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.55;font-size:.95rem;letter-spacing:-.025em}
+.s-line .s-metric span{font-size:.73rem;margin-left:.25rem}
+.s-line .s-metric{display:flex;flex-direction:column}
+.s-line .metric-last{order:4}
+#studio .mini-bars{height:30px;max-width:none;fill:var(--accent)}
+#studio .pulse-health{display:block;font:550 .8rem/1.5 var(--font);color:var(--fg-muted);margin-top:.15rem}
+#studio .overview>.pulse-health{background:var(--bg-soft);border-radius:.7rem;padding:.7rem 1rem;margin:0 0 1rem;font-size:.9rem}
+#studio .pulse-health:hover{text-decoration:underline}
+#studio .attention,#studio .s-metric .attention{color:var(--accent)}
+#studio :is(a,button,summary,input,select,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#studio .s-tabs [aria-current]{background:color-mix(in srgb,var(--accent) 8%,var(--card));border-color:transparent;box-shadow:inset 3px 0 var(--accent)}
+#studio .s-tabs a small{font:500 .79rem/1.45 var(--font);margin-top:.16rem}
+.s-content{min-width:0}
+#studio .s-content h1{letter-spacing:-.04em;margin-bottom:1.35rem}
+.s-form :is(input,textarea):focus,#studio select:focus{border-color:var(--accent)}
+#studio .s-scroll th{position:sticky;top:0;background:var(--bg-soft);font-weight:600}
+.s-scroll tr:hover,.s-tasks>.s-row:nth-child(even):not(:hover){background:color-mix(in srgb,var(--bg-soft) 55%,transparent)}
+#studio .s-update{line-height:1.6;padding-block:1.15rem}
+#studio .s-update .s-md{max-width:80ch}
+@media(min-width:781px){
+ .s-tabs{padding:.5rem;border:1px solid var(--border);border-radius:1rem;background:var(--card)}
+ .s-project{border-bottom:1px solid var(--border);padding-bottom:.65rem}
+}
+@media(max-width:700px){
+ #studio .s-line{grid-template-columns:100%;gap:.55rem;padding:.8rem 0}
+ #studio .s-line>div:first-child{display:flex;flex-wrap:wrap;gap:.3rem .7rem;align-items:center}
+ #studio .s-line .s-metrics{grid-auto-columns:minmax(115px,1fr)}
+}

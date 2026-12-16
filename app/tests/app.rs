@@ -2995,6 +2995,7 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
     for v in [
+        json!({"action":"weekly","project":id}),
         json!({"action":"show","project":id}),
         json!({"action":"set","project":id,"entry":entry,"status":"done"}),
         json!({"action":"log","project":id,"body":"x"}),
@@ -3008,6 +3009,12 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     ] {
         assert_eq!(send(&app, post_cmd(&a, v)).await.0, StatusCode::OK);
     }
+    let (_, _, report) = send(&app, post_cmd(&a, json!({"action":"weekly"}))).await;
+    let summary = json_of(&report);
+    let project = summary["projects"].as_array().unwrap().iter().find(|p| p["id"] == *id).unwrap();
+    assert_eq!(project["current"]["crons"], 1);
+    assert!(project.get("assignees").is_none());
+    assert_eq!(summary["dates"].as_array().unwrap().len(), 14);
     let (_, _, raw) = send(&app, post_cmd(&a, json!({"action":"show","project":id}))).await;
     let p = &json_of(&raw)["projects"][0];
     assert_eq!(p["crons"], 1);
