@@ -1061,78 +1061,142 @@
     const c = k.runtime?.crons;
     return k.runtime === null || (c && (c.failed || c.overdue));
   }
+  function jobSchedule(schedule) {
+    const [expr, zone] = schedule.split(" · ");
+    const m = /^(\d+) (\d+) \* \* (\*|1-5|0-6|[0-7])$/.exec(expr);
+    if (!m || !zone) return schedule;
+    const days = {"*":"Daily", "0-6":"Daily", "1-5":"Weekdays"};
+    const day = days[m[3]] || ["Sun","Mon","Tue","Wed","Thu","Fri","Sat","Sun"][m[3]];
+    return day + " at " + m[2].padStart(2,"0") + ":" + m[1].padStart(2,"0") + " · " + zone;
+  }
+  function jobPicker(job, catalog, selected, matches, save) {
+    const find = el("input", "");
+    find.type = "search";
+    find.placeholder = "Search projects or domains";
+    find.setAttribute("aria-label", find.placeholder);
+    const list = el("div", "job-options");
+    const error = el("p", "s-error");
+    error.setAttribute("role","alert");
+    const form = el("div", "job-picker", el("strong","",job.name),
+      note("Only the Studio link changes. The schedule and agent stay the same."), find, list, error);
+    function option(id, title, detail) {
+      const b = btn("", async () => {
+        if (form.inert) return;
+        form.inert = true;
+        error.textContent = "";
+        try {
+          await save(id);
+          form.closest("dialog")?.close();
+        } catch {
+          error.textContent = "Could not save this match. Check the connection and try again.";
+        } finally { form.inert = false; }
+      });
+      b.append(el("span","",el("strong","",title),note(detail)),id===selected?"✓":"");
+      b.setAttribute("aria-pressed",String(id===selected));
+      return b;
+    }
+    function filter() {
+      const q = find.value.toLowerCase().trim();
+      const results = catalog.filter(p => [p.name,p.domain].join(" ").toLowerCase().includes(q))
+        .sort((a,b)=>Number(matches.includes(b.id))-Number(matches.includes(a.id)));
+      list.replaceChildren(...results.map(p => option(p.id,p.name,
+        (matches.includes(p.id) ? "Suggested · " : "") + (p.domain || "Link project"))));
+      if (!results.length) list.append(note(q ? "No matching projects." : "No projects yet."));
+      if (!q) list.append(option("auto","Use automatic matching","Follow future matches"),
+        option(null,"Keep unassigned","Skip automatic matching for this job"));
+    }
+    filter();
+    find.oninput = filter;
+    dialog("Assign project",form);
+  }
   function cronInventory(keys, catalog, project) {
     const projects = new Map(catalog.map(p => [p.id, p.name]));
-    const rows = [];
-    for (const k of keys) {
-      for (const j of Object.values(k.inventory || {})) {
-        const fixed = Object.hasOwn(k.choices || {}, j.id);
-        const matches = j.matches.filter(id => projects.has(id));
-        const assigned = fixed ? k.choices[j.id] : matches.length === 1 ? matches[0] : null;
-        if (project && assigned !== project) continue;
-        const group = j.removed ? "Inactive" : assigned ? "Linked" :
-          !fixed && matches.length > 1 ? "Review" : "Unassigned";
-        rows.push({k, j, fixed, assigned, matches, group});
-      }
-    }
     const panel = el("section", "ag-panel discovered");
-    const list = el("div", "");
+    const list = el("div", "job-list");
     const filters = el("div", "ag-filters");
-    const groups = project ? ["Linked","Inactive"] : ["All","Review","Unassigned","Linked","Inactive"];
-    let active = groups[0];
+    const groups = project ? ["Linked","Inactive"] : ["All","Unassigned","Review","Linked","Inactive"];
+    let active = typeof location !== "undefined" && parts()[2]==="unassigned" && !project ? "Unassigned" : groups[0];
     const search = el("input", "");
     search.type = "search";
-    search.placeholder = "Find a job, agent or project";
+    search.placeholder = "Search jobs, agents or projects";
     search.setAttribute("aria-label", search.placeholder);
-    const tabs = groups.map(group => {
-      const n = rows.filter(r => group === "All" || r.group === group).length;
-      return btn(group + " · " + n, () => {active = group; render();});
-    });
-    filters.append(...tabs);
+    const feedback = el("span","job-notice");
+    feedback.setAttribute("role","status");
+    const labels = ["Job & schedule","Status","Last run","Next run","Project"];
+    const clock = new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
+    function when(t, label) {
+      const field = el("div","job-time",note(label),t ? clock.format(t) : "—");
+      if (t) field.title = date(t);
+      return field;
+    }
     function render() {
-      tabs.forEach((b,i) => b.setAttribute("aria-pressed", String(groups[i] === active)));
-      list.replaceChildren();
+      const rows = [];
+      for (const k of keys) {
+        for (const j of Object.values(k.inventory || {})) {
+          const fixed = Object.hasOwn(k.choices || {}, j.id);
+          const matches = j.matches.filter(id => projects.has(id));
+          const assigned = fixed ? k.choices[j.id] : matches.length === 1 ? matches[0] : null;
+          if (project && assigned !== project) continue;
+          const group = j.removed ? "Inactive" : assigned ? "Linked" :
+            !fixed && matches.length > 1 ? "Review" : "Unassigned";
+          rows.push({k,j,fixed,assigned,matches,group});
+        }
+      }
+      filters.replaceChildren(...groups.map(group => {
+        const n = rows.filter(r => group === "All" || r.group === group).length;
+        const b = btn(group + " · " + n, () => {active = group; render();});
+        b.setAttribute("aria-pressed",String(group===active));
+        return b;
+      }));
+      list.replaceChildren(el("div","job-grid job-head",...labels.map(t=>el("span","",t))));
       for (const {k,j,fixed,assigned,matches,group} of rows) {
         const agent = k.name || k.label;
-        const title = j.name + " · " + j.id.slice(0,8);
         const label = projects.get(assigned);
+        const status = j.removed ? "Inactive" : !j.enabled ? "Disabled" : j.overdue ? "Overdue" :
+          ({ok:"Success",error:"Failed",skipped:"Skipped",pending:"Pending"})[j.status] || "Pending";
         if ((active !== "All" && group !== active) ||
-            ![title,agent,label,j.schedule,j.status].join(" ").toLowerCase().includes(search.value.trim().toLowerCase())) continue;
-        const status = j.removed ? "Inactive" : !j.enabled ? "Disabled" : j.overdue ? "Overdue" : j.status;
-        const meta = el("div", "job-meta",
-          link(agent, "agents/" + k.entry), " · ", label ? link(label, assigned + "/crons") : group,
-          label ? fixed ? " · Pinned" : " · Auto" : "");
-        const info = el("div", "", meta, el("strong", "", title), el("div", "", j.schedule),
-          note(j.removed ? "Removed " + date(j.removed*1000) :
-            "Last " + (j.last ? date(j.last) : "—") + " · Next " + (j.enabled && j.next ? date(j.next) : "—")));
-        if (!k.fresh) info.append(el("div", "ag-warn", "Last known · " + date(k.observed*1000)));
-        const controls = el("div", "job-controls", el("span",
-          ["error","Overdue"].includes(status) ? "ag-warn" : "ag-hint", status));
-        if (!j.removed && !project) {
-          const choose = value => run({action:"cron_choice", entry:k.entry, external_id:j.id,
-            status:value === "auto" ? "auto" : "pin", project:value && value !== "auto" ? value : null});
-          const picker = el("select", "");
-          picker.setAttribute("aria-label", "Project for " + title);
-          for (const [value,name] of [["auto","Automatic"],["","Unassigned"],...projects]) {
-            const option = el("option", "", name);
-            option.value = value;
-            picker.append(option);
-          }
-          picker.value = fixed ? assigned || "" : "auto";
-          picker.onchange = () => choose(picker.value);
-          controls.append(picker);
-          if (group === "Review") for (const id of matches)
-            controls.append(btn("Link " + projects.get(id), () => choose(id)));
-        }
-        list.append(el("article", "job-row", info, controls));
+            ![j.name,j.id,agent,label,j.schedule,jobSchedule(j.schedule),status].join(" ").toLowerCase().includes(search.value.trim().toLowerCase())) continue;
+        const title = el("strong","",j.name);
+        title.title = j.id;
+        const info = el("div","job-info",title,el("div","job-meta",
+          ...(keys.length>1 ? [link(agent,"agents/"+k.entry)," · "] : []),
+          jobSchedule(j.schedule)));
+        if (j.name.startsWith("Protected job")) info.append(note("ID · "+j.id.slice(0,8)));
+        if (!k.fresh) info.append(el("div","ag-warn","Last known · "+date(k.observed*1000)));
+        const state = el("span","job-state "+(status==="Success"?"ag-ok":
+          ["Failed","Overdue"].includes(status)?"ag-warn":status==="Pending"?"ag-skipped":"ag-muted"),status);
+        const controls = el("div","job-controls");
+        if (label) controls.append(link(label,assigned+"/crons"));
+        if (!j.removed) {
+          const choose = async value => {
+            const response = await fetch("/dashboard/studio",{method:"POST",
+              headers:{"Content-Type":"application/json"},cache:"no-store",
+              body:JSON.stringify({action:"cron_choice",entry:k.entry,external_id:j.id,
+                status:value==="auto"?"auto":"pin",project:value==="auto"?null:value})});
+            if (!response.ok || response.redirected) throw Error();
+            const updated = (await response.json()).keys.find(key=>key.entry===k.entry);
+            if (!updated) throw Error();
+            Object.assign(k,updated);
+            render();
+            feedback.textContent = value==="auto" ? "Automatic matching restored" :
+              value ? "Linked to "+projects.get(value) : "Kept unassigned";
+          };
+          const change = btn(label ? (fixed?"Pinned":"Auto")+" · Change" : fixed?"Unassigned · Change":"+ Assign project",
+            ()=>jobPicker(j,catalog,fixed?assigned:"auto",matches,choose));
+          change.classList.add(label?"job-change":"job-assign");
+          change.setAttribute("aria-label",(label?"Change project":"Assign project")+" for "+j.name);
+          controls.append(change);
+          if (group==="Review") controls.append(note(matches.length+" suggestions"));
+        } else controls.append(note("Removed "+date(j.removed*1000)));
+        list.append(el("article","job-grid job-row",info,state,when(j.last,"Last run"),
+          when(!j.removed && j.enabled && j.next,"Next run"),controls));
       }
-      if (!list.childElementCount) list.append(el("p","ag-hint","No matching jobs."));
+      if (list.childElementCount===1) list.replaceChildren(el("p","ag-empty",search.value?"No jobs match your search.":"No jobs in this view."));
     }
     render();
     search.oninput = render;
-    panel.append(row(heading("OpenClaw jobs"), project ? link("Manage matches →","agents/crons") : search),
-      el("p","ag-hint","Read-only · Titles use safe keywords and a job ID. Project choices only affect Studio."),
-      filters, list);
+    panel.append(row(heading("OpenClaw jobs"),project?link("All jobs →","agents/crons"):search),
+      row(filters,feedback),list,note("Run times are local. Project assignments only change Studio."));
     if (keys.some(k => k.runtime === null || (k.inventory && !k.fresh) || (k.runtime && !k.inventory)))
       panel.prepend(el("p","ag-warn","Some sources are unavailable. Last known jobs are retained."));
     return panel;
@@ -1208,7 +1272,7 @@
 
   function agents(keys, unavailable, id, catalog = []) {
     shortcuts.set("p", () => go(""));
-    if (id === "crons") return el("div", "ag", row(link("← All agents","agents"), btn("Refresh", route)),
+    if (id === "crons") return el("div", "ag", row(link("← All agents","agents"), btn("Refresh", route)), el("h1","", "Cron inventory"),
       ...(unavailable ? [note("Live status unavailable.")] : []), cronInventory(keys,catalog));
     if (id) return agentProfile(keys.find(k => k.entry === id), unavailable, catalog);
     const settings = link("Manage API keys ↗", "");
@@ -1260,9 +1324,24 @@
     }
     search.oninput = filter;
     filter();
+    const connected = keys.filter(k=>k.runtime);
+    const jobs = connected.reduce((n,k)=>n+k.runtime.crons.enabled,0);
+    const free = keys.reduce((n,k)=>n+Object.values(k.inventory || {}).filter(j=>
+      !j.removed && !Object.hasOwn(k.choices || {},j.id) && !j.matches.length).length,0);
+    const stat = (title,number,detail,action) => {
+      const b = btn("",action);
+      b.classList.add("ag-stat");
+      b.append(el("span","",title),el("strong","",String(number)),note(detail+" →"));
+      return b;
+    };
     return el("div", "ag", row(el("h1", "", "Agents"),
       el("div", "ag-tools", link("Cron inventory", "agents/crons"), settings, shortcut("r", btn("Refresh", route)))),
       ...(unavailable ? [el("p", "ag-warn", "Live OpenClaw status unavailable. Try again in a minute.")] : []),
+      el("div","ag-stats",
+        stat("Online",connected.length+" / "+keys.length,"Connected agents",()=>tabs[1].onclick()),
+        stat("Needs review",keys.filter(needsReview).length,"Check agents",()=>tabs[2].onclick()),
+        stat("Enabled jobs",jobs,"Cron inventory",()=>go("agents/crons")),
+        stat("To assign",free,"Match projects",()=>go("agents/crons/unassigned"))),
       row(filters,search), grid, row(count, el("span", "ag-hint", "Open a profile for details and settings.")));
   }
   function githubPicker(p) {

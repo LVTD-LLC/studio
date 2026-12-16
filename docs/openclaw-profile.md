@@ -58,8 +58,11 @@ clients still receive health only. Authenticated POST to the same endpoint adds
 inventory for the signed-in owner's key IDs. Studio supplies project IDs, names,
 domains and GitHub repo labels from its database. The adapter compares titles
 only, using whole tokens, compact aliases and uppercase project initials.
-It returns matching IDs, UUIDs, safe keyword labels, schedule, times and
-status, never free-form titles, prompts, delivery targets, errors or run logs.
+It returns matching IDs, UUIDs, screened job names, schedule, times and
+status. Treat job names as visible to Studio. Use non-sensitive titles only.
+The adapter substitutes a keyword label for suspicious or missing names and
+suppresses names copied from the beginning of a prompt. Screening is not a
+guarantee. Never use prompts, commands, delivery targets or logs as titles.
 Treat matches as hints, not authorization. Keep the adapter private: the
 credential can test candidate labels against job titles.
 

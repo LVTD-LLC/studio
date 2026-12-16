@@ -1,3 +1,6 @@
+# 2026-12-16 — Named jobs and project matching
+- Show screened OpenClaw names, readable schedules and run status. Assign, change or clear links from a searchable picker on agents, jobs and projects.
+
 # 2026-12-16 — OpenClaw cron inventory
 - Discover connected jobs, review matches and pin project links from Agents. Project Crons shows live jobs separately from manual entries and keeps last-known state during outages.
 
