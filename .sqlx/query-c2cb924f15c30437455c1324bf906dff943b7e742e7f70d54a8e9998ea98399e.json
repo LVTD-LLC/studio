@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entries e SET body=$1,category=coalesce($2,e.category)\n                     FROM projects p WHERE e.project_id=p.id AND p.id=$3 AND p.owner_id=$4 AND e.id=$5 AND e.kind='process'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2cb924f15c30437455c1324bf906dff943b7e742e7f70d54a8e9998ea98399e"
+}
