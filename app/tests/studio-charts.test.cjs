@@ -34,10 +34,11 @@ test("Projects omits the chart settings link", () => {
   assert.ok(!nodes(view,"a").some(a => a.href === "#demo/charts"));
 });
 
-test("subscriber history: single marker, compact line, detailed bars, latest balance", () => {
+test("subscriber history: dated snapshot, compact line, detailed bars, latest balance", () => {
   const confirmed = {"2026-12-13":3};
   const p = {sources:{listmonk:{snapshot:{confirmed}}}};
-  assert.equal(nodes(ctx.ui.metrics(p),"circle").length,1);
+  assert.equal(nodes(ctx.ui.metrics(p),"svg").length,0);
+  assert.ok(nodes(ctx.ui.metrics(p),"small").some(n => n.children.includes("2026-12-13")));
   confirmed["2026-12-14"] = 5;
   const compact = ctx.ui.metrics(p);
   assert.ok(nodes(compact,"polyline").some(line => line.points.split(" ").length === 2));
@@ -292,4 +293,14 @@ test("saving chart choices preserves pending project edits", async () => {
   assert.deepEqual(payload, {action:"save_charts",project:"demo",charts:[]});
   assert.equal(nodes(view,"input").find(i => i.name === "name").value, "Draft");
   assert.equal(nodes(view,"output")[0].textContent, "Charts saved.");
+});
+
+test("Closing SQL balances use the last visible value while flows sum", () => {
+  const rows = [{day:"2026-12-13",users:9},{day:"2026-12-14",users:10},{day:"2026-12-15",users:12}];
+  const p = {sources:{postgres:{snapshot:{rows,reports:{Closing:{rows}}}}}};
+  assert.deepEqual(nodes(ctx.ui.metrics(p),"strong").map(n => n.children[0]),["31","12"]);
+  const detail = ctx.ui.metrics(p,{preset:"7",start:"2026-12-13",through:"2026-12-14"});
+  assert.deepEqual(nodes(detail,"strong").map(n => n.children[0]),["19","10"]);
+  const day = ctx.ui.metrics(p,{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
+  assert.equal(nodes(day,"svg").length,0);
 });

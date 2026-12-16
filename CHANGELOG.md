@@ -1,3 +1,6 @@
+# 2026-12-16 — Chart history
+- Show a dated value instead of a one-point chart. PostgreSQL Closing reports chart daily balances without summing them.
+
 # 2026-12-16 — Built with Django
 - Track public directory size and weekly newsletter membership for Built with Django.
 
