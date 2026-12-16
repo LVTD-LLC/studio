@@ -103,7 +103,7 @@ pub fn tool() -> Value {
     props["status"] = json!({"type":"string","enum":["open","done","blocked","paused","na"],
         "description":"Tasks: open/done only. Checklist (kind process): all five values."});
     props["charts"] = json!({"type":"array","items":{"type":"string"},"uniqueItems":true,"maxItems":100,
-    "description":"save_charts: ordered portfolio IDs: posthog-us, posthog-eu, openseo:Clicks, openseo:Impressions, stripe (empty payments), stripe:usd (currency), listmonk, directory, sentry, mailgun, google-ads, github:pulls, postgres:column, postgres:name:column. [] hides all. reset_charts restores defaults."});
+    "description":"save_charts: ordered portfolio IDs: posthog-us, posthog-eu, posthog-us:visitors, posthog-eu:visitors, openseo:Clicks, openseo:Impressions, stripe (empty payments), stripe:usd (currency), listmonk, directory, sentry, mailgun, google-ads, github:pulls, postgres:column, postgres:name:column. [] hides all. reset_charts restores defaults."});
     props["provider"] = json!({"type":"string","enum":["github","postgres","stripe","listmonk","directory","sentry","mailgun","google-ads","openseo","posthog-us","posthog-eu"]});
     let description = concat!(
         "Start with list, then show with project UUID. Inspect projects[0].entries, assignees, sources and shipping. ",
@@ -248,6 +248,8 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
                             key.as_str(),
                             "posthog-us"
                                 | "posthog-eu"
+                                | "posthog-us:visitors"
+                                | "posthog-eu:visitors"
                                 | "github:pulls"
                                 | "listmonk"
                                 | "directory"

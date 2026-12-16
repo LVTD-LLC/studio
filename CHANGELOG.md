@@ -1,3 +1,6 @@
+# 2026-12-16 — PostHog history
+- Fetch all 366 completed days instead of the oldest 100. Show daily unique visitors alongside pageviews, using the latest day rather than summing returning visitors.
+
 # 2026-12-16 — Portfolio chart limit
 - Show up to eight charts per project on Projects, preserving saved order and the full Overview.
 
