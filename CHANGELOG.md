@@ -4,6 +4,9 @@
 # 2026-12-16 — Project data sources
 - Show metrics, trends and sync times on searchable source cards. Separate setup from connected sources, keep credentials and disconnect actions in dialogs, and group SQL results by report.
 
+# 2026-12-16 — Project overview
+- Compare source-colored charts side by side or full width, inspect daily values with arrow keys, and use compact project navigation on mobile.
+
 # 2026-12-16 — Live OpenClaw health
 - Pull version, default model, uptime and enabled cron results through an optional private read-only adapter. Match profiles by owner-scoped key ID; keep old reports separate.
 
