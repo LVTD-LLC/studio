@@ -371,12 +371,12 @@ test("portfolio prioritizes rising errors and filters without renumbering projec
       [new Date(Date.now() - (14-i)*86400000).toISOString().slice(0,10),i < 7 ? 1 : 1 + increase]));
     return {id,name:id,sources:{sentry:{synced:new Date().toISOString(),snapshot:{events}}}};
   }
-  const view = ctx.ui.portfolio([project("A",0),project("B",2)]);
+  const view = ctx.ui.portfolio([project("A",0),project("B",2),project("C",1)]);
   const filter = nodes(view,"button").find(b => b.children[0] === "Review only");
   filter.getAttribute = k => filter[k];
   filter.onclick();
-  const [a,b] = nodes(view,"section");
-  assert.ok(a.hidden && !b.hidden);
+  const [a,b,c] = nodes(view,"section");
+  assert.ok(a.hidden && !b.hidden && c.hidden);
   assert.equal(nodes(b,"kbd")[0].children[0],"2");
   assert.ok(nodes(b,"a").some(n => n.children[0] === "+14 errors" && n.href === "#B/data"));
   filter.onclick();

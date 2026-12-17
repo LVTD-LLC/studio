@@ -927,18 +927,23 @@
     const shipped = scanWeek(all.find(c => c.id === "github:pulls"), today);
     const errors = scanWeek(all.find(c => c.id === "sentry"), today);
     const late = lateSources(p);
-    const drop = [product, traffic].find(m => m.diff < 0);
+    // Triage thresholds only; every measured change is still visible.
+    const spike = errors.diff >= 10;
+    const drop = [product, traffic].find(({prior, current, diff}) =>
+      diff < 0 && ((prior > 0 && current <= 0) ||
+        (-diff >= 5 && -diff >= Math.abs(prior) * 0.2)));
     const growth = [product, traffic].find(m => m.diff > 0);
     const trendLabel = m => m.c.net ? m.c.name.slice(2) + " change" : m.c.name;
     const signal = late.length ? late.length + (late.length === 1 ? " sync overdue" : " syncs overdue")
-      : errors.diff > 0 ? "+" + errors.diff.toLocaleString() + (errors.diff === 1 ? " error" : " errors")
+      : spike ? "+" + errors.diff.toLocaleString() + " errors"
       : drop ? trendLabel(drop) + " down"
       : !errors.c || errors.current == null ? "No error data"
+      : growth && product.diff < 0 ? "Mixed trends"
       : growth ? trendLabel(growth) + " up"
       : shipped.current > 0 ? "PRs shipped" : "No clear trend";
     return {p, all, product, traffic, shipped, errors, signal,
-      review: Boolean(late.length || errors.diff > 0 || drop),
-      data: Boolean(late.length || errors.diff > 0 || (!drop && errors.current == null))};
+      review: Boolean(late.length || spike || drop),
+      data: Boolean(late.length || spike || (!drop && errors.current == null))};
   }
 
   function portfolio(items) {
@@ -959,6 +964,8 @@
     const today = Date.parse(iso(Date.now()));
     const projects = items.map(p => scanProject(p, today));
     const flagged = projects.filter(x => x.review).length;
+    const growing = projects.filter(x => x.product.diff > 0).length;
+    const comparable = projects.filter(x => x.product.diff != null).length;
     const out = el("div", "scan", row(el("h1", "", "Portfolio"), add));
     if (!items.length) {
       out.append(heading("Create your first project."));
@@ -976,8 +983,8 @@
     const range = n => iso(today - n * dayMs).slice(5);
     out.append(el("div", "scan-tools",
       el("b", "", flagged + " of " + items.length + " to review"),
-      help("Review: overdue sync, more errors, or fewer pageviews or product actions. Product uses the first selected database, directory or subscriber chart. Δ means net change. — means no source."),
-      note(range(7) + " – " + range(1) + " vs " + range(14) + " – " + range(8) + " · UTC"),
+      help("Review: overdue sync (36h), 10+ additional errors, or a product or pageview drop of at least 20% and 5 units, or from positive to zero or below. Product uses the first selected database, directory or subscriber chart. Δ means net change. — means no source."),
+      note(growing + "/" + comparable + " product metrics up · " + range(7) + " – " + range(1) + " vs " + range(14) + " – " + range(8) + " · UTC"),
       filter),
       el("div", "scan-grid scan-head", ...["Project", "Signal", "Product", "Pageviews", "PRs shipped", "Errors", ""].map(t => el("span", "", t))));
     projects.forEach(({p, all, product, traffic, shipped, errors, signal, review, data}, i) => {
