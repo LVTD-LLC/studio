@@ -347,3 +347,14 @@ test("portfolio flags late sync separately from errors and reverses error trends
   assert.ok(nodes(view,"a").some(a => a.children[0]?.includes?.("1 late · 13 errors ↑")));
   assert.ok(nodes(view,"span").some(n => n.className==="loss"));
 });
+
+test("Overview leaves raw SQL tables and named reports on Data", () => {
+  ctx.Option = class {};
+  ctx.location = {hash:"#demo"};
+  const rows = [{day:"2026-12-13", count:1}];
+  const project = {id:"demo", name:"Demo", sources:{postgres:{id:"db", sql:"SELECT 1",
+    snapshot:{rows, reports:{Categories:{rows}}}}}};
+  assert.equal(nodes(ctx.ui.detail(project),"table").length,0);
+  ctx.location.hash = "#demo/data";
+  assert.equal(nodes(ctx.ui.detail(project),"table").length,2);
+});
