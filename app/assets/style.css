@@ -855,8 +855,7 @@ body:has(#studio) .container{max-width:1440px}
 #studio .scan h1{font-size:2rem;margin:.25rem 0}
 .scan{font-variant-numeric:tabular-nums}
 .scan-tools{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin-bottom:1rem}
-.scan-tools .btn{margin-left:auto}
-.scan-grid{display:grid;grid-template-columns:1.75fr 1.45fr 1.35fr 1.2fr 1fr 1fr 4.5rem;align-items:center;gap:.8rem;padding:.68rem .55rem}
+.scan-grid{display:grid;grid-template-columns:1.75fr 1.45fr 1.35fr 1.2fr 1fr 1fr;align-items:center;gap:.8rem;padding:.68rem .55rem}
 .scan-grid>*{min-width:0;overflow-wrap:anywhere}
 .scan-head{background:var(--bg-soft);border-radius:.5rem;color:var(--fg-muted);font-size:.82rem;font-weight:600}
 .scan-head span:nth-child(n+3),.scan-value{text-align:right}
@@ -879,8 +878,7 @@ body:has(#studio) .container{max-width:1440px}
 @media(max-width:850px){
  .scan-head{display:none}
  .scan-grid:not(.scan-head){grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem .35rem;padding:.9rem 0}
- .scan-grid>div:first-child{grid-column:span 3}
- .scan-grid>.btn{grid-column:4;grid-row:1}
+ .scan-grid>div:first-child{grid-column:1/-1}
  .scan-grid>a{grid-column:1/-1}
  .scan-value::before{content:attr(data-label);display:block;font-size:.76rem}
  .scan-value{text-align:left}
@@ -888,4 +886,27 @@ body:has(#studio) .container{max-width:1440px}
 }
 @media(min-width:851px){
  .scan-value:nth-child(3)::before{display:inline;margin-right:.45rem}
+}
+
+/* Read the period first, then jump to a daily series. */
+.overview-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(20%,1fr));gap:1px;margin:.7rem 0 1rem;border:1px solid var(--border);border-radius:.85rem;overflow:hidden;background:var(--border)}
+.overview-summary:empty{display:none}
+.overview-jump{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:.22rem .45rem;background:var(--card);border:none;cursor:pointer;padding:.85rem 1rem;text-align:left;color:var(--fg);font:inherit;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.overview-jump:hover,.overview-jump:focus-visible{background:var(--bg-soft)}
+.overview-jump:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#studio .overview-jump small{grid-column:1/-1;font:550 .88rem/1.3 var(--font);text-transform:capitalize}
+.overview-jump b{font-size:1.55rem;letter-spacing:-.04em}
+.overview-jump span{font-size:.84rem;color:var(--fg-muted)}
+.overview .s-large .s-metric{box-shadow:none;padding:.9rem 1rem;border-radius:.85rem}
+.overview .s-large strong{font-size:1.55rem}
+.overview .s-metric>div:nth-child(2){display:flex;align-items:baseline;flex-wrap:wrap;gap:.4rem}
+.overview .s-metric span{font-size:.88rem;margin:0}
+.overview .overview-plots .gain{color:light-dark(#116745,#73d8ac)}
+.overview .overview-plots .loss{color:light-dark(#aa2828,#ff9991)}
+#studio .overview .overview-label small{background:none;color:var(--fg-muted);padding:0}
+.overview-plots:not(.overview-wide) .s-large .s-metric svg{height:5.5rem;background-position-y:-.55rem}
+@container(max-width:740px){
+ .overview-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .overview-jump{padding:.7rem;display:flex;flex-wrap:wrap}
+ .overview-jump small{width:100%}
 }
