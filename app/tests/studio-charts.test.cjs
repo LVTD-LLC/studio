@@ -347,3 +347,38 @@ test("portfolio flags late sync separately from errors and reverses error trends
   assert.ok(nodes(view,"a").some(a => a.children[0]?.includes?.("1 late · 13 errors ↑")));
   assert.ok(nodes(view,"span").some(n => n.className==="loss"));
 });
+
+test("portfolio compares complete UTC weeks, not partial days or missing reports", () => {
+  const values = Array.from({length:15}, (_,i) => ({
+    day:new Date(Date.now() - (14-i)*86400000).toISOString().slice(0,10),
+    signups:i === 14 ? 900 : i < 7 ? 0 : 2,
+  }));
+  function render(rows) {
+    const view = ctx.ui.portfolio([{id:"demo",name:"Demo",sources:{
+      postgres:{synced:new Date().toISOString(),snapshot:{rows}},
+    }}]);
+    return nodes(view,"div").find(n => n.className === "scan-value");
+  }
+  assert.equal(render(values).children[0].children[0],"14");
+  assert.equal(render(values).children[1].children[0],"+14");
+  assert.equal(render(values.slice(0,12)).children[0].children[0],"Partial");
+  assert.equal(render(values.slice(7)).children[1].children[0],"No baseline");
+});
+
+test("portfolio prioritizes rising errors and filters without renumbering projects", () => {
+  function project(id, increase) {
+    const events = Object.fromEntries(Array.from({length:14},(_,i) =>
+      [new Date(Date.now() - (14-i)*86400000).toISOString().slice(0,10),i < 7 ? 1 : 1 + increase]));
+    return {id,name:id,sources:{sentry:{synced:new Date().toISOString(),snapshot:{events}}}};
+  }
+  const view = ctx.ui.portfolio([project("A",0),project("B",2)]);
+  const filter = nodes(view,"button").find(b => b.children[0] === "Review only");
+  filter.getAttribute = k => filter[k];
+  filter.onclick();
+  const [a,b] = nodes(view,"section");
+  assert.ok(a.hidden && !b.hidden);
+  assert.equal(nodes(b,"kbd")[0].children[0],"2");
+  assert.ok(nodes(b,"a").some(n => n.children[0] === "+14 errors" && n.href === "#B/data"));
+  filter.onclick();
+  assert.ok(!a.hidden);
+});

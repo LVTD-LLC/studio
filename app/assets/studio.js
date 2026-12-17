@@ -295,10 +295,14 @@
   const dayMs = 86400000;
   const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
   const ranges = new Map();
+  function lateSources(p) {
+    const sources = Object.entries(p.sources || {});
+    return sources.filter(([,v]) => !v.synced || Date.now() - Date.parse(v.synced) > 36 * 3600000)
+      .map(([k]) => sourceTypes[k]?.[0] || k);
+  }
   function health(p, compact = false) {
     const sources = Object.entries(p.sources || {});
-    const stale = sources.filter(([,v]) => !v.synced || Date.now() - Date.parse(v.synced) > 36 * 3600000)
-      .map(([k]) => sourceTypes[k]?.[0] || k);
+    const stale = lateSources(p);
     const events = p.sources?.sentry?.snapshot?.events;
     const day = iso(Date.now() - dayMs);
     const last = events?.[day];
@@ -875,6 +879,68 @@
       el("div", "tpl-layout", nav, list));
   }
 
+  // Only compare like-for-like seven-day windows. A gap isn't a zero.
+  function scanWeek(c, today) {
+    if (!c) return {};
+    const sum = offset => {
+      let value = 0;
+      for (let i = 1; i <= 7; i++) {
+        const date = today - (offset + i) * dayMs;
+        const n = c.days[iso(date)];
+        const before = c.net ? c.days[iso(date - dayMs)] : 0;
+        if (!Number.isFinite(n) || !Number.isFinite(before)) return null;
+        value += n - before;
+      }
+      return value;
+    };
+    const current = sum(0), prior = sum(7);
+    return { c, current, prior, diff: current == null || prior == null ? null : current - prior };
+  }
+
+  function scanCell({c, current, prior, diff}, label) {
+    const value = el("div", "scan-value");
+    value.setAttribute("data-label", label);
+    if (!c || current == null) {
+      value.append(note(c ? "Partial" : "—"));
+      value.title = c ? "Missing one or more days this week" : "No source";
+      return value;
+    }
+    const change = diff == null ? "No baseline" : !diff ? "Flat"
+      : (diff > 0 ? "+" : "−") + (prior > 0 && !c.net
+        ? (Math.round(Math.abs(diff / prior) * 100) || "<1") + "%"
+        : Math.abs(diff).toLocaleString());
+    const risk = c.id === "sentry";
+    value.append(el("b", "", current.toLocaleString()),
+      el("span", !diff ? "" : (diff > 0) !== risk ? "gain" : "loss", change));
+    value.title = c.label + " · Previous week: " + (prior == null ? "Incomplete" : prior.toLocaleString());
+    return value;
+  }
+
+  function scanProject(p, today) {
+    const all = catalog(p);
+    const chosen = selectedCharts(p, all);
+    const views = c => /^posthog-(us|eu)$/.test(c.id);
+    const primary = chosen.find(c => ["postgres","directory","listmonk"].includes(c.provider)
+      && !c.id.endsWith(":failed_builds"));
+    const product = scanWeek(primary, today);
+    const traffic = scanWeek(chosen.find(views) || all.find(views), today);
+    const shipped = scanWeek(all.find(c => c.id === "github:pulls"), today);
+    const errors = scanWeek(all.find(c => c.id === "sentry"), today);
+    const late = lateSources(p);
+    const drop = [product, traffic].find(m => m.diff < 0);
+    const growth = [product, traffic].find(m => m.diff > 0);
+    const trendLabel = m => m.c.net ? m.c.name.slice(2) + " change" : m.c.name;
+    const signal = late.length ? late.length + (late.length === 1 ? " sync overdue" : " syncs overdue")
+      : errors.diff > 0 ? "+" + errors.diff.toLocaleString() + (errors.diff === 1 ? " error" : " errors")
+      : drop ? trendLabel(drop) + " down"
+      : !errors.c || errors.current == null ? "No error data"
+      : growth ? trendLabel(growth) + " up"
+      : shipped.current > 0 ? "PRs shipped" : "No clear trend";
+    return {p, all, product, traffic, shipped, errors, signal,
+      review: Boolean(late.length || errors.diff > 0 || drop),
+      data: Boolean(late.length || errors.diff > 0 || (!drop && errors.current == null))};
+  }
+
   function portfolio(items) {
     const add = shortcut(
       "n",
@@ -890,35 +956,53 @@
         ),
       ),
     );
-    const out = el(
-      "div",
-      "",
-      row(
-        el("h1", "", "Portfolio"),
-        add,
-      ),
-      note(
-        "30 days per source · changes compare the latest 7 days with the prior 7 · Δ net change · dates MM-DD",
-      ),
-    );
-    if (!items.length) out.append(heading("Create your first project."));
-    items.forEach((p, i) => {
-      const all = catalog(p);
+    const today = Date.parse(iso(Date.now()));
+    const projects = items.map(p => scanProject(p, today));
+    const flagged = projects.filter(x => x.review).length;
+    const out = el("div", "scan", row(el("h1", "", "Portfolio"), add));
+    if (!items.length) {
+      out.append(heading("Create your first project."));
+      return out;
+    }
+    const rows = [];
+    const filter = btn("Review only", () => {
+      const active = filter.getAttribute("aria-pressed") !== "true";
+      filter.setAttribute("aria-pressed", String(active));
+      filter.textContent = active ? "Show all" : "Review only";
+      rows.forEach((section, i) => { section.hidden = active && !projects[i].review; });
+    });
+    filter.setAttribute("aria-pressed", "false");
+    filter.disabled = !flagged;
+    const range = n => iso(today - n * dayMs).slice(5);
+    out.append(el("div", "scan-tools",
+      el("b", "", flagged + " of " + items.length + " to review"),
+      help("Review: overdue sync, more errors, or fewer pageviews or product actions. Product uses the first selected database, directory or subscriber chart. Δ means net change. — means no source."),
+      note(range(7) + " – " + range(1) + " vs " + range(14) + " – " + range(8) + " · UTC"),
+      filter),
+      el("div", "scan-grid scan-head", ...["Project", "Signal", "Product", "Pageviews", "PRs shipped", "Errors", ""].map(t => el("span", "", t))));
+    projects.forEach(({p, all, product, traffic, shipped, errors, signal, review, data}, i) => {
       const a = link(p.name, p.id);
       if (i < 9) shortcut(String(i + 1), a);
-      out.append(
-        el(
-          "section",
-          "s-line",
-          el(
-            "div",
-            "",
-            heading(a),
-            note(p.pending + " open · " + p.ready + "/" + p.total + " checks"), health(p,true),
-          ),
-          metrics(p, null, all),
-        ),
-      );
+      const status = link(signal, p.id + (data ? "/data" : ""));
+      status.className = review ? "scan-alert" : "scan-status";
+      const charts = el("div", "s-line", el("div", "", health(p,true),
+        note("30 days per source · changes compare latest 7 vs prior 7")), metrics(p, null, all));
+      charts.hidden = true;
+      const toggle = btn("Charts", () => {
+        charts.hidden = !charts.hidden;
+        toggle.setAttribute("aria-expanded", String(!charts.hidden));
+        toggle.textContent = charts.hidden ? "Charts" : "Hide";
+      });
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-label", "Charts for " + p.name);
+      const section = el("section", "scan-project",
+        el("div", "scan-grid",
+          el("div", "", heading(a), note(p.pending + " open · " + p.ready + "/" + p.total + " checks")),
+          status, scanCell(product, product.c?.name || "Product"), scanCell(traffic, "Pageviews"),
+          scanCell(shipped, "PRs shipped"), scanCell(errors, "Errors"), toggle),
+        charts);
+      rows.push(section);
+      out.append(section);
     });
     return out;
   }

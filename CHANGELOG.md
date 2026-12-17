@@ -1,3 +1,6 @@
+# 2026-12-17 — Portfolio comparison
+- Compare seven completed UTC days with the prior week in aligned project rows. Filter to sync issues, rising errors and declines. Expand Charts for daily history.
+
 # 2026-12-16 — Portfolio pulse and weekly reports
 - Single-row project charts, daily bars, net changes, source tooltips, last activity and Sentry/sync signals. Unified mobile project navigation and clearer forms, tables and activity.
 - API and MCP: weekly and last_week read one or all projects with comparative data and recent shipping samples.
