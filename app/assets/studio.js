@@ -1984,9 +1984,6 @@
 
     if (!page) {
       out.append(overview(p));
-      const pg = p.sources?.postgres?.snapshot;
-      if (pg) out.append(fold("SQL results", table(pg.rows)),
-        ...Object.entries(pg.reports || {}).map(([name, r]) => fold(name, table(r.rows))));
       return shell;
     }
     if (page === "shipped") {

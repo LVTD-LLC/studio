@@ -382,3 +382,14 @@ test("portfolio prioritizes rising errors and filters without renumbering projec
   filter.onclick();
   assert.ok(!a.hidden);
 });
+
+test("Overview leaves raw SQL tables and named reports on Data", () => {
+  ctx.Option = class {};
+  ctx.location = {hash:"#demo"};
+  const rows = [{day:"2026-12-13", count:1}];
+  const project = {id:"demo", name:"Demo", sources:{postgres:{id:"db", sql:"SELECT 1",
+    snapshot:{rows, reports:{Categories:{rows}}}}}};
+  assert.equal(nodes(ctx.ui.detail(project),"table").length,0);
+  ctx.location.hash = "#demo/data";
+  assert.equal(nodes(ctx.ui.detail(project),"table").length,2);
+});

@@ -1,3 +1,6 @@
+# 2026-12-17 — Project layout
+- Straighten the active sidebar marker and project dividers. Add space below Overview charts and keep raw SQL reports on Data only.
+
 # 2026-12-17 — Portfolio comparison
 - Compare seven completed UTC days with the prior week in aligned project rows. Filter to sync issues, rising errors and declines. Expand Charts for daily history.
 
