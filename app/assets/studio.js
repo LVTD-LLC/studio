@@ -300,7 +300,7 @@
     return sources.filter(([,v]) => !v.synced || Date.now() - Date.parse(v.synced) > 36 * 3600000)
       .map(([k]) => sourceTypes[k]?.[0] || k);
   }
-  function health(p, compact = false) {
+  function health(p) {
     const sources = Object.entries(p.sources || {});
     const stale = lateSources(p);
     const events = p.sources?.sentry?.snapshot?.events;
@@ -308,12 +308,11 @@
     const last = events?.[day];
     const previous = events?.[iso(Date.now() - 2 * dayMs)];
     const parts = [];
-    if (stale.length) parts.push(compact ? stale.length + " late" : "Sync overdue or pending: " + stale.join(", "));
-    else if (!compact) parts.push(sources.length + " sources synced within 36h");
+    if (stale.length) parts.push("Sync overdue or pending: " + stale.join(", "));
+    else parts.push(sources.length ? sources.length + " sources synced within 36h" : "No sources connected");
     if (last == null) parts.push("No error data");
     else {
-      const trend = previous == null || last === previous ? "" : last > previous ? " ↑" : " ↓";
-      parts.push(last + (last === 1 ? " error" : " errors") + (compact ? trend : " on " + day + (previous == null ? "" : " vs " + previous + " previous day")));
+      parts.push(last.toLocaleString() + (last === 1 ? " error" : " errors") + " yesterday" + (previous == null ? "" : " vs " + previous.toLocaleString() + " the day before"));
     }
     const a = link(parts.join(" · "), p.id + "/data");
     a.className = "pulse-health" + (stale.length || last > previous ? " attention" : "");
@@ -323,7 +322,7 @@
   function overview(p) {
     const today = Date.parse(iso(Date.now()));
     const end = iso(today - dayMs);
-    const saved = ranges.get(p.id) || { preset: "30" };
+    const saved = ranges.get(p.id) || { preset: "7" };
     const picker = el("select", "");
     picker.setAttribute("aria-label", "Chart range");
     for (const [value, label] of [
@@ -343,13 +342,14 @@
     const to = input("Through", saved.to || end);
     const controls = row(from, to);
     const charts = el("div", "overview-plots");
+    const all = catalog(p);
     const layout = btn("Full width", () => {
       const wide = charts.classList.toggle("overview-wide");
       layout.textContent = wide ? "Two columns" : "Full width";
     });
     const dates = new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
     const info = fold("About dates", el("p", "",
-      "Charts use complete UTC days. Search Console uses Pacific time and may lag. Google Ads uses the account time zone. Subscriber and directory snapshots include today unless you set custom dates."));
+      "Charts use complete UTC days. Search Console uses Pacific time and may lag. Google Ads uses the account time zone. Each comparison uses the preceding period of equal length."));
     const caption = note("");
     caption.setAttribute("aria-live", "polite");
     function draw() {
@@ -373,7 +373,15 @@
       }
       ranges.set(p.id, {preset, from: from.value, to: to.value});
       caption.textContent = dates.formatRange(new Date(start), new Date(through));
-      charts.replaceChildren(metrics(p, { start, through, preset }));
+      const highlights = new Map(keyCharts(p, all).filter(Boolean).map(c => [c,null]));
+      const grid = metrics(p, { start, through, preset }, all, highlights);
+      const summary = el("div", "overview-summary");
+      for (const card of highlights.values()) {
+        if (card) summary.append(card);
+      }
+      const length = Date.parse(through) - Date.parse(start) + dayMs;
+      const previous = dates.formatRange(new Date(Date.parse(start) - length), new Date(Date.parse(start) - dayMs));
+      charts.replaceChildren(note("Compared with " + previous), summary, grid);
     }
     picker.onchange = from.onchange = to.onchange = draw;
     draw();
@@ -397,7 +405,7 @@
     const name = (Object.hasOwn(shortNames,c.id) && shortNames[c.id]) || (provider === "postgres" && Object.hasOwn(shortNames,key) && shortNames[key])
       || (c.balance && !net ? "Visitors" : c.label.replace(/^Closing · /, ""));
     const method = net ? "Net change between adjacent days, not gross additions."
-      : c.balance ? "Distinct pageview IDs per day. Headline shows the latest day. Trends compare daily averages."
+      : c.balance ? "Distinct pageview IDs per day. Headline shows the latest day. Changes compare the last day of each period."
       : "Daily values. Headline sums reported days.";
     const source = sourceTypes[provider];
     return { ...c, provider, net, name: (net ? "Δ " : "") + name,
@@ -421,7 +429,7 @@
     b.onkeydown = e => { if (e.key === "Escape") hide(); };
     return el("div", "metric-hint", b, tip);
   }
-  function plot(c, windowRange) {
+  function plot(c, windowRange, highlights) {
     const {name:label, provider, currency} = c;
     const gauge = c.balance && !c.net;
     const risk = c.id === "sentry" || c.id.endsWith(":failed_builds");
@@ -452,23 +460,18 @@
       fmt.format(
         n / (currency ? 10 ** fmt.resolvedOptions().maximumFractionDigits : 1),
       );
-    const recent = all.filter(([day]) => day <= through).slice(-14);
-    const week = rows => total(rows.map(([,n]) => n)) / (gauge ? 7 : 1);
-    const current = week(recent.slice(-7)),
-      prior = week(recent.slice(-14,-7)),
-      diff = current - prior;
-    const up = diff > 0;
-    const comparable =
-      recent.length === 14 && recent.every(([day], i) =>
-        Date.parse(through) - Date.parse(day) === (13 - i) * dayMs);
-    const delta = !comparable
-      ? ""
-      : !diff
-        ? "0%"
-        : (up ? "+" : "-") +
-          (prior > 0 && !c.net
-            ? Math.round(Math.abs(diff / prior) * 100) + "%"
-            : format(Math.abs(diff)));
+    const period = windowRange ? 1 + (Date.parse(through) - Date.parse(start)) / dayMs : 7;
+    const recent = all.filter(([day]) => day <= through).slice(-2 * period);
+    const comparable = recent.length === 2 * period && recent.every(([day], i) =>
+      Date.parse(through) - Date.parse(day) === (2 * period - 1 - i) * dayMs);
+    const aggregate = rows => gauge ? rows.at(-1)?.[1] : total(rows.map(([,n]) => n));
+    const current = aggregate(recent.slice(-period));
+    const prior = aggregate(recent.slice(0,period));
+    const diff = comparable ? current - prior : 0;
+    const delta = !comparable ? "" : !diff ? "Flat" : (diff > 0 ? "+" : "−") +
+      (prior > 0 && !c.net ? (Math.round(Math.abs(diff / prior) * 100) || "<1") + "%" : format(Math.abs(diff)));
+    const tone = !diff || c.id === "google-ads" ? "" : (diff > 0) !== risk ? "gain" : "loss";
+    const headline = format(aggregate(entries));
     const meter = el(
       "div",
       cls,
@@ -476,15 +479,22 @@
       el(
         "div",
         "",
-        el("strong", "", format(gauge ? a.at(-1) : total(a))),
-        el("span", !diff ? "" : up !== risk ? "gain" : "loss", (windowRange && delta ? "Last 7d vs prior 7d: " : "") + delta),
+        el("strong", "", headline),
+        el("span", tone, delta),
+        ...(windowRange && comparable ? [note("vs " + format(prior))] : []),
       ),
     );
-    if (windowRange) {
-      const { start, through } = windowRange;
-      const expected = 1 + (Date.parse(through) - Date.parse(start)) / dayMs;
-      if (entries.length !== expected) meter.append(note(
-        "Partial · " + entries.length + " of " + expected + " days available"));
+    const partial = windowRange && entries.length !== period;
+    if (partial) meter.append(note("Partial · " + entries.length + " of " + period + " days available"));
+    if (highlights?.has(c)) {
+      const jump = el("button", "overview-jump", note(label), el("b", "", partial ? "Partial" : headline),
+        el("span", tone, partial ? entries.length + "/" + period + " days" : delta || "No baseline"));
+      jump.type = "button";
+      jump.onclick = () => {
+        meter.scrollIntoView({block:"center"});
+        svg.focus({preventScroll:true});
+      };
+      highlights.set(c, jump);
     }
     const last = (windowRange ? entries : all).findLast(([,n]) => n !== 0)?.[0];
     const stamp = last ? (c.net ? "Changed " : "Last ") + (windowRange ? last : last.slice(5)) : c.net ? "No change" : "No activity";
@@ -497,7 +507,7 @@
       " – " +
       entries.at(-1)?.[0] +
       (comparable
-        ? " · Last 7: " + format(current) + " · Previous 7: " + format(prior)
+        ? " · Current: " + format(current) + " · Previous: " + format(prior)
         : "");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 124 30");
@@ -665,19 +675,14 @@
     return p.charts.flatMap(id => all.filter(c => c.id === id ||
       (id === "stripe" && c.id.startsWith("stripe:") && !p.charts.includes(c.id))));
   }
-  function metrics(p, full = null, all = catalog(p)) {
+  function metrics(p, full = null, all = catalog(p), highlights) {
     const grid = el("div", "s-metrics");
     const chosen = selectedCharts(p, all);
     const available = c => !c.net || Object.keys(c.days).length > 1;
     const order = full ? [...chosen, ...all.filter(c => !chosen.includes(c))].filter(available)
       : chosen.filter(available).slice(0,8);
     for (const c of order) {
-      const shifts = c.id === "listmonk" || c.id === "directory";
-      const range = shifts && full && full.preset !== "custom" ? {
-        start: full.preset === "ytd" ? full.start : iso(Date.parse(full.start) + dayMs),
-        through: iso(Date.parse(full.through) + dayMs),
-      } : full;
-      const chart = plot(c,range);
+      const chart = plot(c,full,highlights);
       if (full && c.id === "sentry") {
         const last = Object.entries(p.sources.sentry.snapshot.issues || {}).sort().filter(([day]) => day >= full.start && day <= full.through).at(-1);
         if (last) chart.append(note(last[1] + " distinct issues · " + last[0]));
@@ -916,16 +921,17 @@
     return value;
   }
 
-  function scanProject(p, today) {
-    const all = catalog(p);
+  function keyCharts(p, all) {
     const chosen = selectedCharts(p, all);
     const views = c => /^posthog-(us|eu)$/.test(c.id);
     const primary = chosen.find(c => ["postgres","directory","listmonk"].includes(c.provider)
       && !c.id.endsWith(":failed_builds"));
-    const product = scanWeek(primary, today);
-    const traffic = scanWeek(chosen.find(views) || all.find(views), today);
-    const shipped = scanWeek(all.find(c => c.id === "github:pulls"), today);
-    const errors = scanWeek(all.find(c => c.id === "sentry"), today);
+    return [primary, chosen.find(views) || all.find(views),
+      all.find(c => c.id === "github:pulls"), all.find(c => c.id === "sentry")];
+  }
+
+  function scanProject(p, today) {
+    const [product, traffic, shipped, errors] = keyCharts(p, catalog(p)).map(c => scanWeek(c, today));
     const late = lateSources(p);
     // Triage thresholds only; every measured change is still visible.
     const spike = errors.diff >= 10;
@@ -941,7 +947,7 @@
       : growth && product.diff < 0 ? "Mixed trends"
       : growth ? trendLabel(growth) + " up"
       : shipped.current > 0 ? "PRs shipped" : "No clear trend";
-    return {p, all, product, traffic, shipped, errors, signal,
+    return {p, product, traffic, shipped, errors, signal,
       review: Boolean(late.length || spike || drop),
       data: Boolean(late.length || spike || (!drop && errors.current == null))};
   }
@@ -971,44 +977,22 @@
       out.append(heading("Create your first project."));
       return out;
     }
-    const rows = [];
-    const filter = btn("Review only", () => {
-      const active = filter.getAttribute("aria-pressed") !== "true";
-      filter.setAttribute("aria-pressed", String(active));
-      filter.textContent = active ? "Show all" : "Review only";
-      rows.forEach((section, i) => { section.hidden = active && !projects[i].review; });
-    });
-    filter.setAttribute("aria-pressed", "false");
-    filter.disabled = !flagged;
     const range = n => iso(today - n * dayMs).slice(5);
     out.append(el("div", "scan-tools",
       el("b", "", flagged + " of " + items.length + " to review"),
       help("Review: overdue sync (36h), 10+ additional errors, or a product or pageview drop of at least 20% and 5 units, or from positive to zero or below. Product uses the first selected database, directory or subscriber chart. Δ means net change. — means no source."),
-      note(growing + "/" + comparable + " product metrics up · " + range(7) + " – " + range(1) + " vs " + range(14) + " – " + range(8) + " · UTC"),
-      filter),
-      el("div", "scan-grid scan-head", ...["Project", "Signal", "Product", "Pageviews", "PRs shipped", "Errors", ""].map(t => el("span", "", t))));
-    projects.forEach(({p, all, product, traffic, shipped, errors, signal, review, data}, i) => {
+      note(growing + "/" + comparable + " product metrics up · " + range(7) + " – " + range(1) + " vs " + range(14) + " – " + range(8) + " · UTC")),
+      el("div", "scan-grid scan-head", ...["Project", "Signal", "Product", "Pageviews", "PRs shipped", "Errors"].map(t => el("span", "", t))));
+    projects.forEach(({p, product, traffic, shipped, errors, signal, review, data}, i) => {
       const a = link(p.name, p.id);
       if (i < 9) shortcut(String(i + 1), a);
       const status = link(signal, p.id + (data ? "/data" : ""));
       status.className = review ? "scan-alert" : "scan-status";
-      const charts = el("div", "s-line", el("div", "", health(p,true),
-        note("30 days per source · changes compare latest 7 vs prior 7")), metrics(p, null, all));
-      charts.hidden = true;
-      const toggle = btn("Charts", () => {
-        charts.hidden = !charts.hidden;
-        toggle.setAttribute("aria-expanded", String(!charts.hidden));
-        toggle.textContent = charts.hidden ? "Charts" : "Hide";
-      });
-      toggle.setAttribute("aria-expanded", "false");
-      toggle.setAttribute("aria-label", "Charts for " + p.name);
       const section = el("section", "scan-project",
         el("div", "scan-grid",
           el("div", "", heading(a), note(p.pending + " open · " + p.ready + "/" + p.total + " checks")),
           status, scanCell(product, product.c?.name || "Product"), scanCell(traffic, "Pageviews"),
-          scanCell(shipped, "PRs shipped"), scanCell(errors, "Errors"), toggle),
-        charts);
-      rows.push(section);
+          scanCell(shipped, "PRs shipped"), scanCell(errors, "Errors")));
       out.append(section);
     });
     return out;

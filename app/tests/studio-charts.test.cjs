@@ -305,14 +305,14 @@ test("Closing SQL uses adjacent differences while flows sum", () => {
   assert.equal(nodes(day,"svg").length,1);
 });
 
-test("Projects shows the first eight available charts per project; Overview keeps all", () => {
+test("Projects skips hidden charts; Overview keeps all", () => {
   const values = Object.fromEntries(Array.from({length:10}, (_,i) => ["m"+i,i]));
   const rows = [{day:"2026-12-13", ...values}];
   const p = {id:"a", name:"A", sources:{postgres:{snapshot:{rows}}}};
   const charts = ["postgres:missing", ...Object.keys(values).reverse().map(k => "postgres:"+k)];
   const list = ctx.ui.portfolio([p, {...p,id:"b",name:"B",charts}]);
-  assert.deepEqual(nodes(list,"strong").map(n => n.children[0]),
-    "0123456798765432".split(""));
+  assert.equal(nodes(list,"svg").length,0);
+  assert.ok(!nodes(list,"button").some(n => ["Review only","Charts"].includes(n.children[0])));
   const detail = ctx.ui.metrics({...p,charts},{preset:"custom",start:"2026-12-13",through:"2026-12-13"});
   assert.equal(nodes(detail,"strong").length,10);
 });
@@ -344,7 +344,7 @@ test("portfolio flags late sync separately from errors and reverses error trends
   const events = Object.fromEntries(Array.from({length:14},(_,i) =>
     [new Date(Date.now() - (14-i)*86400000).toISOString().slice(0,10),i]));
   const view = ctx.ui.portfolio([{id:"a", name:"A", sources:{sentry:{synced:"2020-01-01",snapshot:{events}}}}]);
-  assert.ok(nodes(view,"a").some(a => a.children[0]?.includes?.("1 late · 13 errors ↑")));
+  assert.ok(nodes(view,"a").some(a => a.children[0]?.includes?.("1 sync overdue")));
   assert.ok(nodes(view,"span").some(n => n.className==="loss"));
 });
 
@@ -365,22 +365,19 @@ test("portfolio compares complete UTC weeks, not partial days or missing reports
   assert.equal(render(values.slice(7)).children[1].children[0],"No baseline");
 });
 
-test("portfolio prioritizes rising errors and filters without renumbering projects", () => {
+test("portfolio prioritizes rising errors without renumbering projects", () => {
   function project(id, increase) {
     const events = Object.fromEntries(Array.from({length:14},(_,i) =>
       [new Date(Date.now() - (14-i)*86400000).toISOString().slice(0,10),i < 7 ? 1 : 1 + increase]));
     return {id,name:id,sources:{sentry:{synced:new Date().toISOString(),snapshot:{events}}}};
   }
   const view = ctx.ui.portfolio([project("A",0),project("B",2),project("C",1)]);
-  const filter = nodes(view,"button").find(b => b.children[0] === "Review only");
-  filter.getAttribute = k => filter[k];
-  filter.onclick();
   const [a,b,c] = nodes(view,"section");
-  assert.ok(a.hidden && !b.hidden && c.hidden);
+  assert.equal(nodes(view,"a").filter(n => n.className === "scan-alert").length,1);
+  assert.ok(!a.hidden && !b.hidden && !c.hidden);
   assert.equal(nodes(b,"kbd")[0].children[0],"2");
   assert.ok(nodes(b,"a").some(n => n.children[0] === "+14 errors" && n.href === "#B/data"));
-  filter.onclick();
-  assert.ok(!a.hidden);
+
 });
 
 test("Overview leaves raw SQL tables and named reports on Data", () => {
@@ -392,4 +389,26 @@ test("Overview leaves raw SQL tables and named reports on Data", () => {
   assert.equal(nodes(ctx.ui.detail(project),"table").length,0);
   ctx.location.hash = "#demo/data";
   assert.equal(nodes(ctx.ui.detail(project),"table").length,2);
+});
+
+test("Overview compares matching selected periods and suppresses incomplete comparisons", () => {
+  const days = {"2026-12-10":2,"2026-12-11":3,"2026-12-12":4,"2026-12-13":6};
+  const render = () => ctx.ui.metrics({sources:{"posthog-us":{snapshot:{days}}}},
+    {preset:"custom",start:"2026-12-12",through:"2026-12-13"});
+  assert.match(content(render()),/\+100%.*vs 5/);
+  delete days["2026-12-10"];
+  assert.doesNotMatch(content(render()),/100%/);
+  delete days["2026-12-12"];
+  assert.match(content(render()),/Partial/);
+});
+
+test("Overview starts with the same seven complete days as Portfolio", () => {
+  ctx.Option = class {};
+  ctx.location = {hash:"#weekly"};
+  const days = Object.fromEntries(Array.from({length:15},(_,i) =>
+    [new Date(Date.now() - i*86400000).toISOString().slice(0,10),i === 0 ? 99 : i <= 7 ? 2 : 1]));
+  const view = ctx.ui.detail({id:"weekly",name:"Weekly",sources:{"posthog-us":{snapshot:{days}}}});
+  const jump = nodes(view,"button").find(b => b.className === "overview-jump");
+  assert.match(content(jump),/Pageviews.*14.*\+100%/);
+  assert.equal(nodes(view,"rect").length,7);
 });

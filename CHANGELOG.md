@@ -1,3 +1,6 @@
+# 2026-12-17 — Overview at a glance
+- Remove Portfolio review and chart buttons. Overview opens on seven complete days with shortcuts to key charts and compares the selected period with the previous period of the same length.
+
 # 2026-12-17 — Project layout
 - Straighten the active sidebar marker and project dividers. Add space below Overview charts and keep raw SQL reports on Data only.
 
