@@ -850,3 +850,42 @@ body:has(#studio) .container{max-width:1440px}
  #studio .s-line>div:first-child{display:flex;flex-wrap:wrap;gap:.3rem .7rem;align-items:center}
  #studio .s-line .s-metrics{grid-auto-columns:minmax(115px,1fr)}
 }
+
+/* Comparable weekly values stay in place; source-specific plots expand below. */
+#studio .scan h1{font-size:2rem;margin:.25rem 0}
+.scan{font-variant-numeric:tabular-nums}
+.scan-tools{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin-bottom:1rem}
+.scan-tools .btn{margin-left:auto}
+.scan-grid{display:grid;grid-template-columns:1.75fr 1.45fr 1.35fr 1.2fr 1fr 1fr 4.5rem;align-items:center;gap:.8rem;padding:.68rem .55rem}
+.scan-grid>*{min-width:0;overflow-wrap:anywhere}
+.scan-head{background:var(--bg-soft);border-radius:.5rem;color:var(--fg-muted);font-size:.82rem;font-weight:600}
+.scan-head span:nth-child(n+3),.scan-value{text-align:right}
+.scan-project{border-bottom:1px solid var(--border)}
+.scan-project:is(:hover,:focus-within){background:var(--bg-soft)}
+#studio .scan-project h2{margin:0;font-size:1rem;line-height:1.35}
+#studio .scan-project h2 a{color:var(--fg)}
+#studio .scan-project h2 a:hover{text-decoration:underline}
+#studio .scan-project small{font:500 .78rem/1.35 var(--font)}
+#studio .scan-grid>a{font-size:.86rem;color:var(--fg-muted)}
+#studio .scan-grid .scan-alert{color:light-dark(#a33b08,#ff995e);border-inline-start:3px solid;padding-left:.6rem}
+.scan-value{font-size:1rem;line-height:1.35;color:var(--fg-muted)}
+.scan-value b{color:var(--fg)}
+.scan-value span{display:block;font-size:.8rem}
+.scan-grid .scan-value .gain{color:light-dark(#116745,#73d8ac)}
+.scan-grid .scan-value .loss{color:light-dark(#aa2828,#ff9991)}
+.scan-value:nth-child(3)::before{content:attr(data-label);display:block;font-size:.76rem;text-transform:capitalize}
+#studio .scan .btn{font-size:.8rem;padding:.38rem .55rem}
+#studio .scan [hidden]{display:none}
+@media(max-width:850px){
+ .scan-head{display:none}
+ .scan-grid:not(.scan-head){grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem .35rem;padding:.9rem 0}
+ .scan-grid>div:first-child{grid-column:span 3}
+ .scan-grid>.btn{grid-column:4;grid-row:1}
+ .scan-grid>a{grid-column:1/-1}
+ .scan-value::before{content:attr(data-label);display:block;font-size:.76rem}
+ .scan-value{text-align:left}
+ #studio .scan-tools small{order:3;width:100%}
+}
+@media(min-width:851px){
+ .scan-value:nth-child(3)::before{display:inline;margin-right:.45rem}
+}
