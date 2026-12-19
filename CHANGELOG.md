@@ -1,3 +1,6 @@
+# 2026-12-19 — Cron topics
+- Group OpenClaw jobs and manual entries by purpose from display names. Show counts and failed or overdue totals in collapsible sections across organization, agent and project inventories.
+
 # 2026-12-19 — Portfolio sorting
 - Rank projects by PostHog pageviews over seven complete UTC days by default. Sort by product, PRs, errors, open tasks, name or review status, with incomplete metrics last.
 
