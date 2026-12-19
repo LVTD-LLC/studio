@@ -1,3 +1,6 @@
+# 2026-12-19 — Business context
+- Add versioned business profiles, growth metrics, experiments and searchable learnings. Expose project context through API and MCP with owner-maintained limits, linked work and daily measurements.
+
 # 2026-12-17 — Overview at a glance
 - Remove Portfolio review and chart buttons. Overview opens on seven complete days with shortcuts to key charts and compares the selected period with the previous period of the same length.
 

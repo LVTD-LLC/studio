@@ -1809,6 +1809,25 @@ async fn mcp_serves_the_account_tool_with_api_keys(pool: PgPool) {
         req.headers_mut().insert("authorization", format!("Bearer {key}").parse().unwrap());
         req
     };
+    let (_, _, list) = send(&app, publish(&serde_json::json!({"action":"list"}))).await;
+    let project = &json_of(&list)["projects"][0]["id"];
+    let growth = serde_json::json!({"action":"save_growth","project":project,"data":{"owner":key_id,"metrics":[{"name":"Sales","current":"0"},{"name":"Trials"}]}});
+    assert_eq!(send(&app, publish(&growth)).await.0, StatusCode::OK);
+    let limits = serde_json::json!({"action":"save_limits","project":project,"data":{"instructions":"Review first"}});
+    assert!(!send(&app, publish(&limits)).await.0.is_success());
+    assert_eq!(send(&app, json_post("/dashboard/studio", &limits, Some(&cookie))).await.0, StatusCode::OK);
+    let context = call(
+        &app,
+        rpc(
+            "tools/call",
+            serde_json::json!({"name":"studio","arguments":{"action":"get_project_context","project":project}}),
+        ),
+    )
+    .await;
+    let data = &context["result"]["structuredContent"];
+    assert_eq!(data["readings"], serde_json::json!(["0", null]));
+    assert_eq!(&data["growth"]["key_id"], key_id);
+    assert_eq!(data["limits"]["data"]["instructions"], "Review first");
     assert_eq!(send(&app, json_post("/dashboard/studio", &report, Some(&cookie))).await.0, StatusCode::FORBIDDEN);
     let mut invalid = report.clone();
     invalid["entry"] = serde_json::json!("00000000-0000-0000-0000-000000000000");
@@ -3168,4 +3187,44 @@ async fn portfolio_chart_preferences(pool: PgPool) {
     assert_eq!(json_of(&raw)["projects"][0]["charts"], json!([]));
     let (_, _, raw) = send(&app, cmd(&a, json!({"action":"reset_charts","project":id}))).await;
     assert!(json_of(&raw)["projects"][0]["charts"].is_null());
+}
+
+#[cfg(feature = "api")]
+#[sqlx::test(migrations = "../migrations")]
+async fn studio_growth_context(pool: PgPool) {
+    use serde_json::json;
+    let (_, a) = settings_user(&pool, "founder@example.com").await;
+    let (_, b) = settings_user(&pool, "other@example.com").await;
+    let app = app(pool);
+    let post = |cookie: &str, v| json_post("/dashboard/studio", &v, Some(cookie));
+    let (_, _, raw) = send(&app, post(&a, json!({"action":"create","name":"One"}))).await;
+    let id = &json_of(&raw)["projects"][0]["id"];
+    let profile = json!({"action":"save_profile","project":id,"data":{"customer":"Developers"}});
+    assert_eq!(send(&app, post(&b, profile.clone())).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&app, post(&a, profile.clone())).await.0, StatusCode::OK);
+    assert_eq!(send(&app, post(&a, profile)).await.0, StatusCode::CONFLICT);
+    let exp = json!({"action":"save_experiment","project":id,"data":{"title":"Trial","status":"running"}});
+    let (_, _, raw) = send(&app, post(&a, exp)).await;
+    let experiment = &json_of(&raw)["saved"];
+    let mut learning = json!({"action":"save_learning","project":id,"data":{"lesson":"Pricing","confidence":"high","evidence":"Interviews","experiment":id}});
+    assert_eq!(send(&app, post(&a, learning.clone())).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    learning["data"]["experiment"] = experiment.clone();
+    assert_eq!(send(&app, post(&a, learning)).await.0, StatusCode::OK);
+    let search = json!({"action":"learnings","body":"PRICING"});
+    for (cookie, count) in [(&a, 1), (&b, 0)] {
+        let (_, _, raw) = send(&app, post(cookie, search.clone())).await;
+        assert_eq!(json_of(&raw)["results"].as_array().unwrap().len(), count);
+    }
+    let (_, _, raw) = send(&app, post(&a, json!({"action":"get_project_context","project":id}))).await;
+    let ctx = json_of(&raw);
+    assert_eq!(ctx["profile"]["data"]["customer"], "Developers");
+    assert_eq!(ctx["active_experiments"][0]["id"], *experiment);
+    assert!(ctx.get("sources").is_none());
+    let edit = json!({"action":"save_profile","project":id,"entry":id,"version":1,"data":{"customer":"Founders"}});
+    assert_eq!(send(&app, post(&a, edit)).await.0, StatusCode::OK);
+    let history = json!({"action":"strategy_history","project":id,"entry":id,"category":"profile"});
+    let (_, _, raw) = send(&app, post(&a, history)).await;
+    let versions = &json_of(&raw)["results"];
+    assert_eq!(versions[0]["data"]["customer"], "Founders");
+    assert_eq!(versions[1]["data"]["customer"], "Developers");
 }

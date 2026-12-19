@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT row_to_json(v)::text AS \"doc!\" FROM strategy_versions v JOIN projects p ON p.id=v.project_id\n WHERE p.owner_id=$1 AND v.project_id=$2 AND v.kind=$3 AND v.id=$4 ORDER BY version DESC LIMIT 21 OFFSET $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "doc!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e54dfc03298643210302cc3aa4d99660332d12eb271bfa24b3d4456965f58eab"
+}

@@ -30,7 +30,7 @@ pub(super) async fn report(db: &app_core::Pool, owner: Uuid, c: &Command) -> Res
       "guide":"Daily arrays: previous 7 then report 7, null = unknown. Net changes require adjacent observations. Search dates Pacific; ads account-local. Current counts are live, not historical. Recent samples filter the latest 20 per feed; use show with offset for history."}))
 }
 
-fn project(p: &Value, dates: &[String]) -> Value {
+pub(super) fn project(p: &Value, dates: &[String]) -> Value {
     let mut series = json!({});
     let mut sync = json!({});
     for (provider, s) in p["sources"].as_object().into_iter().flatten() {
@@ -136,7 +136,7 @@ fn project(p: &Value, dates: &[String]) -> Value {
     result["created"] = json!(updates);
     result
 }
-fn parse_day(day: &str) -> Option<time::Date> {
+pub(super) fn parse_day(day: &str) -> Option<time::Date> {
     time::Date::parse(day, time::macros::format_description!("[year]-[month]-[day]")).ok()
 }
 fn day_before(day: &str) -> Option<String> {

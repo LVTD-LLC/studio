@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT row_to_json(s)::text AS \"doc!\" FROM (\n SELECT DISTINCT ON(v.kind,v.id) v.* FROM strategy_versions v JOIN projects p ON p.id=v.project_id\n WHERE p.owner_id=$1 AND v.project_id=$2 ORDER BY v.kind,v.id,v.version DESC) s\n ORDER BY created DESC,id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "doc!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9587174a784d3cf993e4171ce76d31bbdc1bb905abd1e503b232c850cc335eb8"
+}

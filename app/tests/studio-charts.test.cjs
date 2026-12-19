@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {root, detail, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {root, detail, strategyPage, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -411,4 +411,13 @@ test("Overview starts with the same seven complete days as Portfolio", () => {
   const jump = nodes(view,"button").find(b => b.className === "overview-jump");
   assert.match(content(jump),/Pageviews.*14.*\+100%/);
   assert.equal(nodes(view,"rect").length,7);
+});
+
+test("Growth distinguishes missing measurements from zero and exposes history", () => {
+  const page = ctx.ui.strategyPage({
+    project:"one", schema:{status:[],confidence:[]}, experiments:[], daily:{}, readings:[0,null],
+    growth:{project_id:"one",kind:"growth",version:1,data:{metrics:[{name:"Trials"},{name:"Sales"}]}},
+  },"growth");
+  assert.deepEqual(nodes(page,"strong").map(n=>n.children[0]),["0","Unknown"]);
+  assert.ok(nodes(page,"button").some(n=>n.children[0]==="History"));
 });
