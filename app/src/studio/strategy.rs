@@ -76,11 +76,11 @@ fn validate(kind: &str, d: &Value, p: &Value) -> Result<(), ApiError> {
                         || !m.as_object().is_some_and(|o| {
                             o.iter().all(|(k, x)| {
                                 matches!(k.as_str(), "name" | "current" | "target" | "deadline" | "source")
-                                    && x.is_string()
+                                    && x.as_str().is_some_and(|s| !s.trim().is_empty())
                             })
                         })
                     {
-                        return Err(bad("Metrics need a name and string fields."));
+                        return Err(bad("Metrics need a name. Omit unknown values instead of sending blank strings."));
                     }
                     if has(m, "deadline") && weekly::parse_day(m["deadline"].as_str().unwrap_or_default()).is_none() {
                         return Err(bad("Invalid metric deadline."));
@@ -282,7 +282,7 @@ pub(super) async fn context(db: &Pool, owner: Uuid, c: &Command) -> Result<Value
             if let Some(s) = m["source"].as_str().filter(|s| !s.is_empty()) {
                 report["daily"][s][13].clone()
             } else {
-                m["current"].clone()
+                m["current"].as_str().filter(|v| !v.trim().is_empty()).map_or(Value::Null, |v| json!(v))
             }
         })
         .collect();
@@ -291,4 +291,13 @@ pub(super) async fn context(db: &Pool, owner: Uuid, c: &Command) -> Result<Value
         ctx[field] = json!(items(&p["entries"]).filter(|e| e["kind"] == kind).collect::<Vec<_>>());
     }
     Ok(ctx)
+}
+
+#[test]
+fn unknown_measurements_are_omitted_not_blank() {
+    let p = json!({});
+    let mut d = json!({"metrics":[{"name":"Trials","current":"  "}]});
+    assert!(validate("growth", &d, &p).is_err());
+    d["metrics"][0]["current"] = json!("0");
+    assert!(validate("growth", &d, &p).is_ok());
 }
