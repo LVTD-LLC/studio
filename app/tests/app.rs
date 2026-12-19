@@ -415,7 +415,7 @@ async fn assets_are_immutable(pool: PgPool) {
 async fn embedded_migrator_is_this_projects_schema(pool: PgPool) {
     app::MIGRATOR.run(&pool).await.unwrap();
     let latest = app::MIGRATOR.iter().map(|m| m.version).max();
-    assert_eq!(latest, Some(31), "expected migrations 0001..0031");
+    assert_eq!(latest, Some(32), "expected migrations 0001..0032");
     sqlx::query("SELECT id FROM sessions LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT id, redirect_uris FROM oauth_clients LIMIT 0").execute(&pool).await.unwrap();
     sqlx::query("SELECT code_hash, code_challenge FROM oauth_codes LIMIT 0").execute(&pool).await.unwrap();
@@ -3176,6 +3176,13 @@ async fn portfolio_chart_preferences(pool: PgPool) {
     let cmd = |cookie: &str, v| json_post("/dashboard/studio", &v, Some(cookie));
     let (_, _, raw) = send(&app, cmd(&a, json!({"action":"create","name":"One"}))).await;
     let id = &json_of(&raw)["projects"][0]["id"];
+    let sidebar = |pages: serde_json::Value| json!({"action":"save_sidebar","project":id,"sidebar":pages});
+    let pages = json!(["data", "tasks"]);
+    assert_eq!(send(&app, cmd(&b, sidebar(pages.clone()))).await.0, StatusCode::NOT_FOUND);
+    for bad in [json!(["edit"]), json!(["tasks", "tasks"]), json!(["unknown"])] {
+        assert_eq!(send(&app, cmd(&a, sidebar(bad))).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    assert_eq!(send(&app, cmd(&a, sidebar(pages.clone()))).await.0, StatusCode::OK);
     let save = |charts: serde_json::Value| json!({"action":"save_charts","project":id,"charts":charts});
     let order = json!(["github:pulls", "listmonk", "openseo:Clicks", "postgres:signups"]);
     assert_eq!(send(&app, cmd(&b, save(order.clone()))).await.0, StatusCode::NOT_FOUND);
@@ -3183,6 +3190,7 @@ async fn portfolio_chart_preferences(pool: PgPool) {
     assert_eq!(send(&app, cmd(&a, save(order.clone()))).await.0, StatusCode::OK);
     let (_, _, raw) = send(&app, cmd(&a, json!({"action":"list"}))).await;
     assert_eq!(json_of(&raw)["projects"][0]["charts"], order);
+    assert_eq!(json_of(&raw)["projects"][0]["sidebar"], pages);
     let (_, _, raw) = send(&app, cmd(&a, save(json!([])))).await;
     assert_eq!(json_of(&raw)["projects"][0]["charts"], json!([]));
     let (_, _, raw) = send(&app, cmd(&a, json!({"action":"reset_charts","project":id}))).await;

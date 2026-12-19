@@ -1,3 +1,6 @@
+# 2026-12-19 — Project sidebar
+- Choose and reorder sidebar pages in Edit project. Desktop and mobile share each project’s saved layout, without changing links, shortcuts or data.
+
 # 2026-12-19 — More specific cron topics
 - Expand automatic grouping from 10 to 19 topics, splitting social and paid acquisition from General Marketing and separating directory, support, infrastructure, strategy, reporting, agent maintenance and personal jobs.
 

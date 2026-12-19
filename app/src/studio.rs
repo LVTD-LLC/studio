@@ -11,10 +11,13 @@ mod runtime;
 mod strategy;
 mod weekly;
 
+const SIDEBAR_PAGES: &[&str] =
+    &["profile", "growth", "experiment", "learning", "tasks", "checklist", "crons", "activity", "shipped", "data"];
+
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
-    /// get_project_context, save_profile, save_growth, save_experiment, save_learning, learnings (optional project and body search), strategy_history (entry and category=kind). Also weekly (last seven complete days) or last_week (previous Mon–Sun); optional project. Also openclaw (own key only), save_charts, reset_charts, services, save_service, remove_service, github_repos, connect_app, template, save_template, assign, agents, agent, list, show, create, edit, task, checklist, cron, remove, log, query, set, connect, disconnect or refresh
+    /// get_project_context, save_profile, save_growth, save_experiment, save_learning, learnings (optional project and body search), strategy_history (entry and category=kind). Also weekly (last seven complete days) or last_week (previous Mon–Sun); optional project. Also openclaw (own key only), save_sidebar, save_charts, reset_charts, services, save_service, remove_service, github_repos, connect_app, template, save_template, assign, agents, agent, list, show, create, edit, task, checklist, cron, remove, log, query, set, connect, disconnect or refresh
     action: String,
     /// Full replacement for save_profile, save_growth, save_experiment or save_learning. See get_project_context.schema.
     data: Option<Value>,
@@ -26,6 +29,8 @@ pub struct Command {
     agent_id: Option<Uuid>,
     release: Option<String>,
     default_model: Option<String>,
+    /// Ordered visible project pages, excluding pinned Overview and Edit project.
+    sidebar: Option<Vec<String>>,
     /// Ordered portfolio chart IDs. Empty hides all. reset_charts restores automatic selection.
     charts: Option<Vec<String>>,
     /// unknown, free, monthly, annual, usage, once, estimate (monthly) or sponsored (monthly, excluded)
@@ -62,7 +67,7 @@ pub struct Command {
 
 #[cfg(feature = "mcp")]
 pub fn tool() -> Value {
-    let mut props = json!({"action":{"type":"string","enum":["get_project_context","save_profile","save_growth","save_experiment","save_learning","learnings","strategy_history","weekly","last_week","save_charts","reset_charts","services","save_service","remove_service","github_repos","connect_app","template","save_template","assign","agent","agents","list","show","create","edit","task","process","checklist","log","cron","remove","query","set","connect","disconnect","refresh"]},"offset":{"type":"integer","minimum":0}});
+    let mut props = json!({"action":{"type":"string","enum":["get_project_context","save_profile","save_growth","save_experiment","save_learning","learnings","strategy_history","weekly","last_week","save_sidebar","save_charts","reset_charts","services","save_service","remove_service","github_repos","connect_app","template","save_template","assign","agent","agents","list","show","create","edit","task","process","checklist","log","cron","remove","query","set","connect","disconnect","refresh"]},"offset":{"type":"integer","minimum":0}});
     props["data"] = json!({"type":"object","description":"Complete record; get_project_context returns field schema."});
     props["version"] = json!({"type":"integer","minimum":1});
     for key in [
@@ -119,6 +124,8 @@ pub fn tool() -> Value {
     props["entry"]["format"] = json!("uuid");
     props["status"] = json!({"type":"string","enum":["open","done","blocked","paused","na"],
         "description":"Tasks: open/done only. Checklist (kind process): all five values."});
+    props["sidebar"] = json!({"type":"array","items":{"type":"string","enum":SIDEBAR_PAGES},"uniqueItems":true,
+        "description":"save_sidebar: visible project pages in display order. Overview and Edit project stay pinned."});
     props["charts"] = json!({"type":"array","items":{"type":"string"},"uniqueItems":true,"maxItems":100,
     "description":"save_charts: ordered portfolio IDs: posthog-us, posthog-eu, posthog-us:visitors, posthog-eu:visitors, openseo:Clicks, openseo:Impressions, stripe (empty payments), stripe:usd (currency), listmonk, directory, sentry, mailgun, google-ads, github:pulls, postgres:column, postgres:name:column. [] hides all. reset_charts restores defaults."});
     props["provider"] = json!({"type":"string","enum":["github","postgres","stripe","listmonk","directory","sentry","mailgun","google-ads","openseo","posthog-us","posthog-eu"]});
@@ -271,6 +278,20 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
         let mut tx = db.begin().await?;
         let mut entry = None;
         match c.action.as_str() {
+            "save_sidebar" => {
+                let pages = c.sidebar.as_deref().ok_or_else(invalid)?;
+                let mut unique = std::collections::HashSet::new();
+                if pages.iter().any(|page| !SIDEBAR_PAGES.contains(&page.as_str()) || !unique.insert(page)) {
+                    return Err(invalid());
+                }
+                let result =
+                    sqlx::query!("UPDATE projects SET sidebar=$1 WHERE id=$2 AND owner_id=$3", pages, id, owner)
+                        .execute(&mut *tx)
+                        .await?;
+                if result.rows_affected() == 0 {
+                    return Err(missing());
+                }
+            }
             "save_charts" | "reset_charts" => {
                 let charts = if c.action == "save_charts" {
                     let ids = c.charts.as_deref().ok_or_else(invalid)?;
@@ -538,7 +559,7 @@ async fn read_projects(
     offset: i64,
 ) -> Result<Vec<Value>, ApiError> {
     let rows=sqlx::query_scalar!(r#"
- SELECT jsonb_build_object('id',p.id,'name',name,'domain',domain,'charts',p.portfolio_charts,
+ SELECT jsonb_build_object('id',p.id,'name',name,'domain',domain,'charts',p.portfolio_charts,'sidebar',p.sidebar,
  'pr_days',(SELECT jsonb_object_agg(day,n) FROM (
    SELECT (g.shipped AT TIME ZONE 'UTC')::date AS day,count(*) AS n
    FROM github_changes g JOIN connections c USING(project_id,provider)
