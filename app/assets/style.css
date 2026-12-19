@@ -855,6 +855,8 @@ body:has(#studio) .container{max-width:1440px}
 #studio .scan h1{font-size:2rem;margin:.25rem 0}
 .scan{font-variant-numeric:tabular-nums}
 .scan-tools{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin-bottom:1rem}
+.scan-sort{display:flex;align-items:center;gap:.45rem;margin-left:auto;font-size:.85rem;white-space:nowrap;max-width:100%}
+#studio .scan-sort select{width:auto;min-width:0;margin:0;padding:.4rem;font:inherit}
 .scan-grid{display:grid;grid-template-columns:1.75fr 1.45fr 1.35fr 1.2fr 1fr 1fr;align-items:center;gap:.8rem;padding:.68rem .55rem}
 .scan-grid>*{min-width:0;overflow-wrap:anywhere}
 .scan-head{background:var(--bg-soft);border-radius:.5rem;color:var(--fg-muted);font-size:.82rem;font-weight:600}

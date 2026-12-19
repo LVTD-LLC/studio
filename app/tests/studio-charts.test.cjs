@@ -421,3 +421,25 @@ test("Growth distinguishes missing measurements from zero and exposes history", 
   assert.deepEqual(nodes(page,"strong").map(n=>n.children[0]),["0","Unknown"]);
   assert.ok(nodes(page,"button").some(n=>n.children[0]==="History"));
 });
+
+test("portfolio ranks complete PostHog weeks, keeps gaps last and rebinds shortcuts", () => {
+  function project(name, views, pending, length = 7) {
+    const days = Object.fromEntries(Array.from({length}, (_,i) =>
+      [new Date(Date.now() - (i+1)*86400000).toISOString().slice(0,10), views]));
+    return {name,id:name,pending,sources:{"posthog-eu":{snapshot:{days}}}};
+  }
+  const view = ctx.ui.portfolio([project("A",99,2,6), project("B",0,3), project("C",4,1)]);
+  const order = () => nodes(view,"section").map(s => nodes(s,"a")[0].href);
+  assert.deepEqual(order(), ["#C","#B","#A"]);
+  const sort = nodes(view,"select")[0];
+  sort.value = "traffic:asc";
+  sort.onchange();
+  assert.deepEqual(order(), ["#B","#C","#A"]);
+  sort.value = "pending:desc";
+  sort.onchange();
+  assert.deepEqual(order(), ["#B","#A","#C"]);
+  assert.equal(nodes(view,"a")[0]["aria-keyshortcuts"], "1");
+  sort.value = "name:asc";
+  sort.onchange();
+  assert.deepEqual(order(), ["#A","#B","#C"]);
+});
