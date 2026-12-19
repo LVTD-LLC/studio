@@ -74,6 +74,7 @@
         "Project",
         [
           ["O", "Overview"],
+          ...strategyTabs.map(([,key,title])=>[key.toUpperCase(),title]),
           ["T", "Tasks"],
           ["C", "Checklist"],
           ["R", "Crons"],
@@ -166,6 +167,10 @@
       const data = await r.json();
       if (seq !== request) return;
       if (!r.ok) throw Error(data.error || "Could not save.");
+      if (cmd.action === "show" && strategyTabs.some(([path])=>path===parts()[1])) {
+        data.projects[0].strategy = await businessRequest({action:"get_project_context",project:cmd.project});
+        if (seq !== request) return;
+      }
       if (onSaved) return onSaved(data.projects[0]);
       if (cmd.action === "create")
         history.pushState(null, "", "#" + data.projects[0].id);
@@ -1666,6 +1671,196 @@
   }
 
   // Render the supported Markdown subset as text nodes, never untrusted HTML.
+  // Match the server's field schema; no HTML from agent-authored text.
+  const strategyTabs = [
+    ["profile", "b", "Business profile"], ["growth", "m", "Growth model"],
+    ["experiment", "i", "Experiments"], ["learning", "l", "Learnings"],
+  ];
+  const labels = {
+    customer: "Ideal customer", excluded_customers: "Who we don’t serve",
+    alternatives: "Alternatives & competitors", advantage: "Competitive advantage",
+    channels: "Acquisition channels", retention: "Retention strategy",
+    review: "Next review", owner: "Responsible agent", impact: "Expected business impact",
+    criteria: "Success criteria", tasks: "Linked tasks", result: "Actual result",
+    date: "Learned on", instructions: "Approved operating limits",
+  };
+  const caption = k => labels[k] || k[0].toUpperCase() + k.slice(1);
+  async function businessRequest(cmd) {
+    const response = await fetch("/dashboard/studio", {
+      method: "POST", cache: "no-store", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(cmd),
+    });
+    if (response.redirected) location.assign("/sign-in");
+    if (!response.headers.get("content-type")?.includes("json")) throw Error("Check your session and record size.");
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || "Could not load record.");
+    return result;
+  }
+
+  function strategyPage(ctx, kind) {
+    const {project, schema} = ctx;
+    const people = (ctx.assignees || []).map(a => [a.id, a.name]);
+    const options = {
+      status: schema.status.map(s => [s,caption(s)]),
+      confidence: schema.confidence.map(s => [s,caption(s)]),
+      owner: [["","Unassigned"],...people],
+      experiment: [["","No experiment"],...ctx.experiments.map(e => [e.id,e.data.title])],
+      source: [["","Manual"],...Object.keys(ctx.daily).map(s => [s,s])],
+    };
+    function select(pairs, value) {
+      const field = el("select","");
+      for (const [id,label] of pairs) field.add(Object.assign(el("option","",label), {value:id}));
+      if (value) field.value = value;
+      return field;
+    }
+    function edit(type, record) {
+      const data = record?.data || {};
+      const form = el("form","s-form strategy-form");
+      const error = el("p","s-error");
+      const readers = {};
+      function control(k, initial, short = false) {
+        const day = ["date","review","start","end","deadline"].includes(k);
+        const input = options[k] ? select(options[k],initial) : el(day || short ? "input" : "textarea","");
+        if (day) input.type = "date";
+        if (!options[k]) input.value = initial || "";
+        if (["title","lesson","evidence","name"].includes(k)) input.required = true;
+        return [el("label","",caption(k),input), () => input.value.trim()];
+      }
+      for (const k of type === "limits" ? ["instructions"] : schema[type]) {
+        if (k === "metrics") {
+          const list = el("div","strategy-wide");
+          const rows = new Map();
+          const add = metric => {
+            const panel = box(heading(rows.size ? "Supporting metric" : "North Star"));
+            const fields = {};
+            for (const key of ["name","source","current","target","deadline"]) {
+              const [label,read] = control(key,metric[key],true);
+              fields[key] = read;
+              panel.append(label);
+            }
+            if (rows.size) panel.append(btn("Remove metric",() => { rows.delete(panel); panel.remove(); }));
+            rows.set(panel,fields);
+            list.append(panel);
+          };
+          (data.metrics || [{}]).forEach(add);
+          form.append(note("A connected source replaces manual current with yesterday’s UTC value. Missing data stays unknown."),
+            list,btn("Add supporting metric",()=>add({})));
+          readers.metrics = () => [...rows.values()].map(readFields);
+        } else if (k === "tasks") {
+          const group = el("fieldset","strategy-wide",el("legend","",caption(k)));
+          const checks = ctx.tasks.map(task => {
+            const input = Object.assign(el("input",""),{type:"checkbox",checked:!!data.tasks?.includes(task.id),value:task.id});
+            group.append(el("label","",input,task.body));
+            return input;
+          });
+          if (checks.length) form.append(group);
+          readers.tasks = () => checks.filter(c=>c.checked).map(c=>c.value);
+        } else {
+          const [label, read] = control(k,data[k],["title","budget"].includes(k));
+          form.append(label);
+          readers[k] = read;
+        }
+      }
+      function readFields(fields) {
+        return Object.fromEntries(Object.entries(fields).map(([k,read])=>[k,read()]).filter(([,v])=>v !== ""));
+      }
+      const submit = el("button","btn","Save");
+      form.append(note("Markdown supported · 16 KB per record"),error,submit);
+      form.onsubmit = async e => {
+        e.preventDefault();
+        if (submit.disabled) return;
+        submit.disabled = true;
+        try {
+          await businessRequest({action:"save_"+type,project,entry:record?.id,version:record?.version,data:readFields(readers)});
+          if (form.isConnected) { form.closest("dialog").close(); route(); }
+        } catch (err) { error.textContent = err.message; }
+        finally { submit.disabled = false; }
+      };
+      dialog(type === "limits" ? "Operating limits" : caption(type),form);
+    }
+
+    function card(r, archived=false) {
+      const d = r.data;
+      const title = d.title || d.lesson || (r.kind === "limits" ? "Operating limits" : r.kind === "profile" ? "Business profile" : "Growth model");
+      const panel = box(row(heading(title),note([r.project_name,d.status || d.confidence,r.actor,date(r.created),"v"+r.version].filter(Boolean).join(" · "))));
+      if (d.metrics) d.metrics.forEach((m,i)=>{
+        const value = archived ? m.current : ctx.readings[i];
+        panel.append(box(note(i ? "Supporting metric" : "North Star"),heading(m.name),
+          row(el("strong","",String(value ?? "Unknown")),note("Target: "+(m.target || "Not set")+(m.deadline ? " by "+m.deadline : ""))),
+          note(m.source ? m.source+(archived ? "" : " · "+ctx.dates.at(-1)) : "Manual")));
+      });
+      for (const [key,value] of Object.entries(d)) {
+        if (!value || ["metrics","title","lesson","status","confidence"].includes(key)) continue;
+        if (key === "tasks") {
+          for (const id of value) panel.append(row(link(ctx.tasks.find(t=>t.id===id)?.body || id,project+"/tasks")));
+          continue;
+        }
+        const shown = options[key]?.find(([id])=>id===value)?.[1] || value;
+        panel.append(note(caption(key)),markdown(shown));
+      }
+      if (!archived) {
+        if (r.project_id !== project) panel.append(link("Open project learnings",r.project_id+"/learning"));
+        else panel.append(row(btn("Edit",()=>edit(r.kind,r)),btn("History",()=>{
+          const list = el("div","");
+          dialog("Version history",list);
+          paginate(list,{action:"strategy_history",project,category:r.kind,entry:r.id},true);
+        })));
+      }
+      return panel;
+    }
+    async function paginate(list,cmd,archive=false) {
+      try {
+        const {results,next_offset} = await businessRequest(cmd);
+        if (!results.length) list.append(note("No matches."));
+        results.forEach(r=>list.append(card(r,archive)));
+        if (next_offset) {
+          const more = btn("More",()=>{ more.remove(); paginate(list,{...cmd,offset:next_offset},archive); });
+          list.append(more);
+        }
+      } catch (err) { list.append(el("p","s-error",err.message)); }
+    }
+    const view = el("div","strategy");
+    if (kind === "profile" || kind === "growth") {
+      for (const type of kind === "profile" ? ["profile","limits"] : ["growth"]) {
+        if (type === "limits") view.append(note("Owner only · These notes do not grant permissions or change automation."));
+        view.append(ctx[type] ? card(ctx[type]) : box(btn("Set "+(type==="limits"?"operating limits":type),()=>edit(type))));
+      }
+      return view;
+    }
+    const learning = kind === "learning";
+    const agent = select([["","All agents"],...people]);
+    const filter = select([["",learning?"All confidence levels":"All statuses"],...options[learning?"confidence":"status"]]);
+    agent.setAttribute("aria-label","Agent");
+    filter.setAttribute("aria-label",learning?"Confidence":"Status");
+    const bar = el("form","s-form",agent,filter);
+    const list = el("div","");
+    const query = el("input","");
+    query.placeholder = "Search learnings";
+    query.setAttribute("aria-label",query.placeholder);
+    const scope = select([["local","This project"],["all","All projects"]]);
+    scope.setAttribute("aria-label","Search scope");
+    if (learning) bar.append(query,scope,el("button","btn","Search"));
+    function draw() {
+      const results = el("div","");
+      list.replaceChildren(results);
+      if (learning && scope.value === "all") {
+        paginate(results,{action:"learnings",body:query.value,agent_id:agent.value || undefined,filter:filter.value || undefined});
+        return;
+      }
+      const records = (learning ? ctx.learnings : ctx.experiments).filter(r=>
+        (!agent.value || [r.key_id,r.data.owner].includes(agent.value)) &&
+        (!filter.value || (r.data.status || r.data.confidence)===filter.value) &&
+        JSON.stringify(r.data).toLowerCase().includes(query.value.toLowerCase()));
+      records.forEach(r=>results.append(card(r)));
+      if (!records.length) results.append(note(learning?"No learnings here yet. Record a finding with evidence.":"No matching experiments. Start with a hypothesis and a success criterion."));
+    }
+    bar.onsubmit = e=>{ e.preventDefault(); draw(); };
+    agent.onchange = filter.onchange = scope.onchange = draw;
+    view.append(shortcut("n",btn("New "+kind,()=>edit(kind))),bar,list);
+    draw();
+    return view;
+  }
+
   function markdown(body) {
     const block = el("div", "s-md");
     let code = null, list = null;
@@ -1917,6 +2112,7 @@
       history.replaceState(null, "", "#" + id + "/edit");
     }
     const tabs = [
+      ...strategyTabs,
       ["tasks", "t", "Tasks", p.pending + " open of " + p.tasks],
       ["checklist", "c", "Checklist", p.ready + " / " + p.total],
       ["crons", "r", "Crons", p.crons + " manual"],
@@ -1968,6 +2164,10 @@
 
     if (!page) {
       out.append(overview(p));
+      return shell;
+    }
+    if (p.strategy) {
+      out.append(strategyPage(p.strategy,page));
       return shell;
     }
     if (page === "shipped") {

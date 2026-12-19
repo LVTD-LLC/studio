@@ -910,3 +910,15 @@ body:has(#studio) .container{max-width:1440px}
  .overview-jump{padding:.7rem;display:flex;flex-wrap:wrap}
  .overview-jump small{width:100%}
 }
+
+/* Business records */
+.strategy{overflow-wrap:anywhere}
+.strategy .s-form>select,.strategy .s-form>input{flex:1 1 9rem;min-width:0}
+.strategy .s-md{margin:.25rem 0 1.1rem}
+.strategy .s-card h2{margin:0;font-size:1.15rem}
+.strategy .s-card strong{font-size:1.45rem;font-variant-numeric:tabular-nums}
+.strategy-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));align-items:start}
+.strategy-form textarea{min-height:6rem;resize:vertical}
+.strategy-form input[type=checkbox]{display:inline;width:auto;margin-right:.6rem}
+.strategy-form fieldset label{display:block}
+.strategy-wide,.strategy-form .s-error{grid-column:1/-1;min-width:0}

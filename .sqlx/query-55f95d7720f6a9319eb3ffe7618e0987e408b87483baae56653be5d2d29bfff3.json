@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT row_to_json(s)::text AS \"doc!\" FROM (\n SELECT DISTINCT ON (v.project_id,v.id) v.*,p.name AS project_name FROM strategy_versions v JOIN projects p ON p.id=v.project_id\n WHERE p.owner_id=$1 AND v.kind='learning' AND ($2::uuid IS NULL OR v.project_id=$2)\n ORDER BY v.project_id,v.id,v.version DESC) s\n WHERE strpos(lower(data::text),lower($3))>0 AND ($4::uuid IS NULL OR key_id=$4)\n AND ($5::text IS NULL OR data->>'confidence'=$5)\n ORDER BY created DESC,id LIMIT 21 OFFSET $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "doc!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "55f95d7720f6a9319eb3ffe7618e0987e408b87483baae56653be5d2d29bfff3"
+}
