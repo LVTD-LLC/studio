@@ -280,7 +280,7 @@ test("saving chart choices preserves pending project edits", async () => {
   const view = ctx.ui.detail(project);
   const name = nodes(view,"input").find(i => i.name === "name");
   name.value = "Draft";
-  const check = nodes(view,"input").find(i => i.type === "checkbox");
+  const check = nodes(view,"input").find(i => i.type === "checkbox" && i.value === "directory");
   check.checked = false;
   check.onchange();
   let payload;
@@ -486,4 +486,29 @@ test("topic counts follow search, assignment, project scope and inactive filters
   assert.deepEqual(titles(project),["Outreach 1 1 needs attention"]);
   nodes(project,"button").find(b=>content(b).includes("Inactive")).onclick();
   assert.deepEqual(titles(project),["Content 1"]);
+});
+
+test("sidebar order and visibility apply to both menus and leave a recovery path", async () => {
+  ctx.location = {hash:"#demo/edit"};
+  const project = {id:"demo", name:"Demo", sidebar:["data","tasks"]};
+  const view = ctx.ui.detail(project);
+  const nav = nodes(view,"nav")[0];
+  const options = () => nodes(nav,"option").map(o => o.value);
+  assert.deepEqual(options(), ["","data","tasks","edit"]);
+  const move = nodes(view,"button").find(b => b["aria-label"] === "Move Tasks up");
+  move.onclick();
+  const data = nodes(view,"input").find(i => i.value === "data");
+  data.checked = false;
+  data.onchange();
+  let payload;
+  ctx.ui.root.removeAttribute = () => {};
+  ctx.fetch = async (_, options) => {
+    payload = JSON.parse(options.body);
+    return {ok:true, json:async () => ({projects:[{...project,sidebar:payload.sidebar}]})};
+  };
+  await nodes(view,"button").find(b => b.children.includes("Save sidebar")).onclick();
+  assert.deepEqual(payload,{action:"save_sidebar",project:"demo",sidebar:["tasks"]});
+  assert.deepEqual(options(),["","tasks","edit"]);
+  assert.deepEqual(nodes(nav,"a").map(a => a.href),["#demo","#","#demo","#demo/tasks","#demo/edit"]);
+  assert.deepEqual(nodes(ctx.ui.detail({...project,sidebar:[]}),"option").map(o=>o.value),["","edit"]);
 });

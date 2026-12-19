@@ -35,10 +35,10 @@
   };
   const parts = () => location.hash.slice(1).split("/");
   const shortcuts = new Map();
-  function shortcut(key, node) {
+  function shortcut(key, node, activate = () => node.click()) {
     node.setAttribute("aria-keyshortcuts", key);
     node.append(el("kbd", "", key.toUpperCase()));
-    shortcuts.set(key, () => node.click());
+    shortcuts.set(key, activate);
     return node;
   }
   function dialog(title, content) {
@@ -710,9 +710,7 @@
     if (full) grid.classList.add("s-large");
     return grid;
   }
-  function chartEditor(p, onSaved) {
-    const all = catalog(p);
-    const chosen = selectedCharts(p, all);
+  function orderedChoices(all, chosen, showSource = false) {
     const enabled = new Set(chosen);
     const order = [...chosen, ...all.filter(c => !enabled.has(c))];
     const list = el("div", "s-chart-options");
@@ -721,6 +719,7 @@
       order.forEach((c, i) => {
         const check = el("input", "");
         check.type = "checkbox";
+        check.value = c.id;
         check.checked = enabled.has(c);
         check.onchange = () => check.checked ? enabled.add(c) : enabled.delete(c);
         const move = (step, text) => {
@@ -728,18 +727,25 @@
           const button = btn(step < 0 ? "↑" : "↓", () => {
             [order[i], order[j]] = [order[j], order[i]];
             draw();
-            const buttons = list.children[j].querySelectorAll("button");
+            const buttons = list.children[j].querySelectorAll?.("button");
+            if (!buttons) return;
             (buttons[step < 0 ? 0 : 1].disabled ? list.children[j].querySelector("input") : buttons[step < 0 ? 0 : 1]).focus();
           });
           button.disabled = !order[j];
           button.setAttribute("aria-label", "Move " + c.label + " " + text);
           return button;
         };
-        list.append(row(el("label", "", check, c.label, note(c.id.split(":")[0])),
+        list.append(row(el("label", "", check, c.label, showSource ? note(c.id.split(":")[0]) : ""),
           move(-1, "up"), move(1, "down")));
       });
     }
     draw();
+    return {list, selected: () => order.filter(c => enabled.has(c)).map(c => c.id)};
+  }
+  function chartEditor(p, onSaved) {
+    const all = catalog(p);
+    const chosen = selectedCharts(p, all);
+    const {list, selected} = orderedChoices(all, chosen, true);
     if (!all.length && !p.charts)
       return box(note("No charts available yet. Connect a source or wait for its first sync."), link("View data sources", p.id + "/data"));
     return box(
@@ -747,7 +753,7 @@
       list,
       row(btn("Restore defaults", () => run({action:"reset_charts", project:p.id}, onSaved)),
         btn("Save charts", () => run({action:"save_charts", project:p.id,
-          charts:order.filter(c => enabled.has(c)).map(c => c.id)}, onSaved))));
+          charts:selected()}, onSaved))));
   }
   function implementation(content) {
     return el("details", "s-implementation", el("summary", "", "Implementation notes"), content);
@@ -2196,6 +2202,25 @@
         applicable ? progress : ""), search);
     return el("div", "s-checklist", summary, filters, groups);
   }
+  function sidebarEditor(project, tabs, updateNav) {
+    const all = tabs.map(([id, , label]) => ({id, label}));
+    const chosen = project.sidebar?.map(id => all.find(c => c.id === id)).filter(Boolean) ?? all;
+    let choices = orderedChoices(all, chosen);
+    const holder = el("div", "", choices.list);
+    const status = el("output", "");
+    const save = (sidebar, reset = false) => run({action: "save_sidebar", project: project.id, sidebar}, saved => {
+      updateNav(saved.sidebar);
+      status.textContent = "Sidebar saved.";
+      if (reset) {
+        choices = orderedChoices(all, all);
+        holder.replaceChildren(choices.list);
+      }
+    });
+    return box(heading("Sidebar pages"),
+      note("Choose which pages appear in this project’s menu. Overview stays first and Edit project stays last. Hidden pages still open via links and shortcuts."),
+      holder, row(btn("Restore default sidebar", () => save(all.map(c => c.id), true)),
+        btn("Save sidebar", () => save(choices.selected())), status));
+  }
   function detail(p) {
     const id = p.id;
     let page = parts()[1];
@@ -2233,27 +2258,36 @@
     const workspace = el("div", "s-workspace", nav, out);
     nav.append(el("div", "s-project", link(p.name, id), shortcut("p", link("← Projects", ""))));
     const shell = workspace;
+    const links = new Map();
     for (const [path, key, label, count] of [
-      ["", "o", "Overview", p.domain],
-      ...tabs,
-      ["edit", "e", "Edit project"],
+      ["", "o", "Overview", p.domain], ...tabs, ["edit", "e", "Edit project"],
     ]) {
-      const a = shortcut(key, link(label, path ? id + "/" + path : id));
+      const hash = path ? id + "/" + path : id;
+      const a = shortcut(key, link(label, hash), () => go(hash));
       if ((page || "") === path) a.setAttribute("aria-current", "page");
       if (count) a.append(note(count));
-      nav.append(a);
+      links.set(path, {a, label});
     }
     shortcuts.set("h", () => go(id + "/charts"));
-    {
+    workspace.classList.add("check-workspace");
+    const header = nav.firstChild;
+    function updateNav(paths) {
+      nav.replaceChildren(header);
       const switcher = el("select", "check-nav");
       switcher.setAttribute("aria-label", "Project section");
-      for (const [path, , label] of [["", "", "Overview"], ...tabs, ["edit", "", "Edit project"]])
+      const menu = ["", ...(paths ?? tabs.map(([path]) => path)), "edit"];
+      for (const path of menu) {
+        const {a, label} = links.get(path);
+        nav.append(a);
         switcher.add(Object.assign(el("option", "", label), { value: path }));
+      }
+      if (page && !menu.includes(page) && links.has(page))
+        switcher.add(Object.assign(el("option", "", links.get(page).label), {value:page, hidden:true}));
       switcher.value = page || "";
       switcher.onchange = () => go(id + (switcher.value ? "/" + switcher.value : ""));
-      workspace.classList.add("check-workspace");
       nav.append(switcher);
     }
+    updateNav(p.sidebar);
 
     if (!page) {
       out.append(overview(p));
@@ -2301,6 +2335,7 @@
           ),
         ),
         status,
+        sidebarEditor(p, tabs, updateNav),
         heading("Configure charts"),
         charts,
       );
