@@ -1268,16 +1268,26 @@
   // Match purpose before channel (cold email campaign ≠ generic marketing).
   // Use only the collector's safe display label, never payloads or agent roles.
   const topicRules = [
-    ["Operations", /\b(health checks?|uptime|backups?|heartbeat|watchdog|incident|outage|sentry)\b/],
+    // Specific workflows win over generic words like campaign, review or sync.
+    ["Agent Maintenance", /\b(memory|dreaming|self improvement|skill updates?|(agent|openclaw) (maintenance|updates?|upgrades?|cleanup|health|version))\b/],
+    ["Infrastructure", /\b(infrastructure|health ?checks?|uptime|backups?|heartbeat|watchdog|incidents?|outages?|sentry|security|ssl|tls|server (health|monitoring|maintenance)|disk space)\b/],
+    ["Customer Support", /\b(chatwoot|support|help ?desk|(customer|user) (inquir(y|ies)|feedback|follow ?ups?|tickets?|questions?))\b/],
+    ["Personal", /\b(personal|travel|flights?|itinerary|appointments?|relocation)\b/],
+    ["Directory Management", /\b(directory|directories|listings?)\b/],
+    ["Reporting", /\b(reporting|reports?|briefings?|digests?|summar(y|ies)|recaps?|(daily|weekly|monthly|quarterly) reviews?)\b/],
+    ["Paid Acquisition", /\b(ads|ad (spend|budget|campaigns?|optimization)|paid (acquisition|search|social|traffic|marketing)|campaign optimi[sz]ation|ppc|cpc|roas|googleads)\b/],
+    ["Business Strategy", /\b(business strategy|strategic planning|experiments?|growth (initiatives?|strategy|planning)|(business|growth|market) opportunit(y|ies)|opportunity (identification|discovery|review)|a ?b tests?|roadmap)\b/],
     ["Outreach", /\b(outreach|cold (e ?mails?|dm|calls?)|prospect(s|ing)?|leads?|link building|pitches|follow ?ups?)\b/],
     ["Finance", /\b(finance|billing|invoices?|expenses?|accounting|revenue|payouts?|bookkeeping|tax|reconciliation|budget)\b/],
-    ["SEO", /\b(seo|openseo|gsc|search console|keywords?|backlinks?|indexnow|indexing|sitemap|serps?|rankings?|webmaster)\b/],
-    ["Marketing", /\b(marketing|campaigns?|ads?|social|twitter|x (posts?|thread|replies)|linkedin|promotions? campaign|distribution|gtm|smm)\b/],
+    ["SEO", /\b(seo|openseo|gsc|search console|search performance|keywords?|backlinks?|indexnow|indexing|sitemap|serps?|rankings?|webmaster)\b/],
+    ["Social Media", /\b(social|twitter|tweets?|x (posts?|threads?|replies|mentions?|engagement)|linkedin|reddit|instagram|tiktok|community engagement|smm)\b/],
+    ["General Marketing", /\b(marketing|campaigns?|distribution|gtm)\b/],
     ["Content", /\b(content|blogs?|articles?|editorial|newsletters?|drafts?|publishing|copywriting|write|writing|posts?)\b/],
     ["Engineering", /\b(prs?|pull requests?|builds?|deploy(ment)?s?|github|ci|releases?|code review|dependencies|tests?|bugs?)\b/],
     ["Analytics", /\b(analytics|posthog|metrics|traffic|pageviews?|conversions?|funnels?|kpis?)\b/],
     ["Research", /\b(research|candidates?|discovery|sourcing|scrap(e|ing)|competitors?|scouting)\b/],
-    ["Operations", /\b(memory|logs?|cleanup|maintenance|sync|monitor(ing)?|health|dispatch|inbox|support|reminders?|briefings?|digest|status|reports?|summary)\b/],
+    ["Personal", /\bcalendar\b/],
+    ["Operations", /\b(logs?|cleanup|maintenance|sync|monitor(ing)?|health|dispatch|inbox|reminders?|status|operations)\b/],
   ];
   function cronTopic(name) {
     const title = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");

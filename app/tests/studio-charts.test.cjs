@@ -446,15 +446,24 @@ test("portfolio ranks complete PostHog weeks, keeps gaps last and rebinds shortc
 
 test("job topics distinguish purpose from incidental words", () => {
   for (const [topic, titles] of Object.entries({
-    SEO: ["SEO content review", "Protected job · daily keywords", "Search Console audit"],
+    SEO: ["SEO content review", "Protected job · daily keywords", "Search Console audit", "Daily search performance"],
     Content: ["Publish blog post", "Editorial calendar", "newsletter draft"],
     Outreach: ["SEO outreach", "cold_email_campaign", "Find leads", "backlink prospecting"],
-    Marketing: ["Social posts", "Google Ads", "X thread", "Campaign launch"],
-    Operations: ["Campaign health check", "Nightly backup", "Memory dreaming promotion"],
+    "General Marketing": ["Campaign launch", "Product distribution"],
+    "Social Media": ["Social posts", "X thread", "LinkedIn content", "Community engagement"],
+    "Paid Acquisition": ["Google Ads", "Reddit Ads", "Paid social campaign", "PPC budget", "Campaign optimization", "Ad spend"],
+    "Directory Management": ["Directory candidates", "Verify listings", "Directory discovery", "Listing verification"],
+    "Customer Support": ["Chatwoot inbox", "Support tickets", "Customer feedback", "Customer follow-up"],
+    Infrastructure: ["Campaign health check", "Nightly backup", "Server monitoring", "Security audit"],
+    "Business Strategy": ["Growth experiments", "Opportunity identification", "Business strategy", "A/B test"],
+    Reporting: ["Morning briefing", "Weekly review", "Performance summary", "Daily metrics report"],
+    "Agent Maintenance": ["Memory dreaming promotion", "Self-improvement", "OpenClaw update", "Agent maintenance"],
+    Personal: ["Travel reminder", "Calendar sync", "Personal reminder", "Flight check"],
+    Operations: ["Daily log cleanup", "Inbox sync", "Autopilot dispatch"],
     Engineering: ["Production AAB build", "PR review", "Deploy app"],
     Analytics: ["PostHog traffic", "weekly metrics"],
     Finance: ["Invoice reconciliation", "Monthly revenue"],
-    Research: ["Directory candidates", "market research"],
+    Research: ["Candidate discovery", "Research topic opportunities", "market research"],
     Other: ["Protected job", "daily", "PostgreSQL", "le Adams", "bread"],
   })) for (const title of titles) assert.equal(ctx.ui.cronTopic(title),topic,title);
 });

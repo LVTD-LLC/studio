@@ -1,3 +1,6 @@
+# 2026-12-19 — More specific cron topics
+- Expand automatic grouping from 10 to 19 topics, splitting social and paid acquisition from General Marketing and separating directory, support, infrastructure, strategy, reporting, agent maintenance and personal jobs.
+
 # 2026-12-19 — Cron topics
 - Group OpenClaw jobs and manual entries by purpose from display names. Show counts and failed or overdue totals in collapsible sections across organization, agent and project inventories.
 
