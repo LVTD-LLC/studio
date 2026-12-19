@@ -924,3 +924,11 @@ body:has(#studio) .container{max-width:1440px}
 .strategy-form input[type=checkbox]{display:inline;width:auto;margin-right:.6rem}
 .strategy-form fieldset label{display:block}
 .strategy-wide,.strategy-form .s-error{grid-column:1/-1;min-width:0}
+
+/* Topic summaries stay visible when the job rows are collapsed. */
+#studio details.job-topic{padding:0;border-top:1px solid var(--border)}
+#studio .job-topic>summary{padding:14px var(--pad,1rem);color:var(--fg);background:color-mix(in srgb,var(--accent) 6%,var(--card));font-size:1rem}
+#studio .job-topic>summary::marker{color:var(--accent)}
+#studio .job-topic>summary:hover{background:var(--accent-soft)}
+.job-count,.job-topic summary .ag-warn{display:inline-block;margin-inline-start:.75rem;font-size:.81rem;font-variant-numeric:tabular-nums}
+.job-count{color:var(--quiet);padding:1px 8px;border:1px solid var(--border);border-radius:1rem;background:var(--card)}

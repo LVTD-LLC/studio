@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {root, detail, strategyPage, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {cronTopic, cronInventory, root, detail, strategyPage, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -442,4 +442,39 @@ test("portfolio ranks complete PostHog weeks, keeps gaps last and rebinds shortc
   sort.value = "name:asc";
   sort.onchange();
   assert.deepEqual(order(), ["#A","#B","#C"]);
+});
+
+test("job topics distinguish purpose from incidental words", () => {
+  for (const [topic, titles] of Object.entries({
+    SEO: ["SEO content review", "Protected job · daily keywords", "Search Console audit"],
+    Content: ["Publish blog post", "Editorial calendar", "newsletter draft"],
+    Outreach: ["SEO outreach", "cold_email_campaign", "Find leads", "backlink prospecting"],
+    Marketing: ["Social posts", "Google Ads", "X thread", "Campaign launch"],
+    Operations: ["Campaign health check", "Nightly backup", "Memory dreaming promotion"],
+    Engineering: ["Production AAB build", "PR review", "Deploy app"],
+    Analytics: ["PostHog traffic", "weekly metrics"],
+    Finance: ["Invoice reconciliation", "Monthly revenue"],
+    Research: ["Directory candidates", "market research"],
+    Other: ["Protected job", "daily", "PostgreSQL", "le Adams", "bread"],
+  })) for (const title of titles) assert.equal(ctx.ui.cronTopic(title),topic,title);
+});
+
+test("topic counts follow search, assignment, project scope and inactive filters", () => {
+  const job = {name:"Cold email",matches:["a"],schedule:"UTC",enabled:true,status:"error"};
+  const k = {...agent,fresh:true,inventory:{
+    a:{...job,id:"a"}, b:{...job,id:"b",name:"Find leads",matches:[]},
+    c:{...job,id:"c",name:"Blog post",removed:123},
+  }};
+  const catalog=[{id:"a",name:"One"}];
+  const titles = v => nodes(v,"summary").map(s=>content(s).trim().replace(/ +/g," "));
+  const all=ctx.ui.cronInventory([k],catalog);
+  assert.deepEqual(titles(all),["Content 1","Outreach 2 2 need attention"]);
+  const search=nodes(all,"input")[0];
+  search.value="outreach"; search.oninput();
+  assert.equal(nodes(all,"article").length,2);
+  assert.equal(titles(all).length,1);
+  const project=ctx.ui.cronInventory([k],catalog,"a");
+  assert.deepEqual(titles(project),["Outreach 1 1 needs attention"]);
+  nodes(project,"button").find(b=>content(b).includes("Inactive")).onclick();
+  assert.deepEqual(titles(project),["Content 1"]);
 });

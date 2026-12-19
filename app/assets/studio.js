@@ -1265,6 +1265,48 @@
     find.oninput = filter;
     dialog("Assign project",form);
   }
+  // Match purpose before channel (cold email campaign ≠ generic marketing).
+  // Use only the collector's safe display label, never payloads or agent roles.
+  const topicRules = [
+    ["Operations", /\b(health checks?|uptime|backups?|heartbeat|watchdog|incident|outage|sentry)\b/],
+    ["Outreach", /\b(outreach|cold (e ?mails?|dm|calls?)|prospect(s|ing)?|leads?|link building|pitches|follow ?ups?)\b/],
+    ["Finance", /\b(finance|billing|invoices?|expenses?|accounting|revenue|payouts?|bookkeeping|tax|reconciliation|budget)\b/],
+    ["SEO", /\b(seo|openseo|gsc|search console|keywords?|backlinks?|indexnow|indexing|sitemap|serps?|rankings?|webmaster)\b/],
+    ["Marketing", /\b(marketing|campaigns?|ads?|social|twitter|x (posts?|thread|replies)|linkedin|promotions? campaign|distribution|gtm|smm)\b/],
+    ["Content", /\b(content|blogs?|articles?|editorial|newsletters?|drafts?|publishing|copywriting|write|writing|posts?)\b/],
+    ["Engineering", /\b(prs?|pull requests?|builds?|deploy(ment)?s?|github|ci|releases?|code review|dependencies|tests?|bugs?)\b/],
+    ["Analytics", /\b(analytics|posthog|metrics|traffic|pageviews?|conversions?|funnels?|kpis?)\b/],
+    ["Research", /\b(research|candidates?|discovery|sourcing|scrap(e|ing)|competitors?|scouting)\b/],
+    ["Operations", /\b(memory|logs?|cleanup|maintenance|sync|monitor(ing)?|health|dispatch|inbox|support|reminders?|briefings?|digest|status|reports?|summary)\b/],
+  ];
+  function cronTopic(name) {
+    const title = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
+    return topicRules.find(([, pattern]) => pattern.test(title))?.[0] || "Other";
+  }
+  function addJob(groups, topic, item, warning = false) {
+    if (!groups.has(topic)) groups.set(topic, {items:[], warnings:0});
+    const group = groups.get(topic);
+    group.items.push(item);
+    if (warning) group.warnings++;
+  }
+  function showTopics(list, groups, labels = []) {
+    const topics = [...groups.keys()].filter(t => t !== "Other").sort();
+    if (groups.has("Other")) topics.push("Other");
+    for (const topic of topics) {
+      const {items, warnings} = groups.get(topic);
+      const section = fold(topic);
+      section.className = "job-topic";
+      section.open = true;
+      const title = section.firstChild;
+      title.append(el("span","job-count",String(items.length)));
+      if (warnings) title.append(el("span","ag-warn",warnings +
+        (warnings === 1 ? " needs attention" : " need attention")));
+      if (labels.length) section.append(el("div","job-grid job-head",...labels.map(t=>el("span","",t))));
+      section.append(...items);
+      list.append(section);
+    }
+  }
+
   function cronInventory(keys, catalog, project) {
     const projects = new Map(catalog.map(p => [p.id, p.name]));
     const panel = el("section", "ag-panel discovered");
@@ -1304,14 +1346,16 @@
         b.setAttribute("aria-pressed",String(group===active));
         return b;
       }));
-      list.replaceChildren(el("div","job-grid job-head",...labels.map(t=>el("span","",t))));
+      list.replaceChildren();
+      const topics = new Map();
       for (const {k,j,fixed,assigned,matches,group} of rows) {
         const agent = k.name || k.label;
         const label = projects.get(assigned);
         const status = j.removed ? "Inactive" : !j.enabled ? "Disabled" : j.overdue ? "Overdue" :
           ({ok:"Success",error:"Failed",skipped:"Skipped",pending:"Pending"})[j.status] || "Pending";
+        const topic = cronTopic(j.name);
         if ((active !== "All" && group !== active) ||
-            ![j.name,j.id,agent,label,j.schedule,jobSchedule(j.schedule),status].join(" ").toLowerCase().includes(search.value.trim().toLowerCase())) continue;
+            ![topic,j.name,j.id,agent,label,j.schedule,jobSchedule(j.schedule),status].join(" ").toLowerCase().includes(search.value.trim().toLowerCase())) continue;
         const title = el("strong","",j.name);
         title.title = j.id;
         const info = el("div","job-info",title,el("div","job-meta",
@@ -1344,15 +1388,16 @@
           controls.append(change);
           if (group==="Review") controls.append(note(matches.length+" suggestions"));
         } else controls.append(note("Removed "+date(j.removed*1000)));
-        list.append(el("article","job-grid job-row",info,state,when(j.last,"Last run"),
-          when(!j.removed && j.enabled && j.next,"Next run"),controls));
+        addJob(topics,topic,el("article","job-grid job-row",info,state,when(j.last,"Last run"),
+          when(!j.removed && j.enabled && j.next,"Next run"),controls),["Failed","Overdue"].includes(status));
       }
-      if (list.childElementCount===1) list.replaceChildren(el("p","ag-empty",search.value?"No jobs match your search.":"No jobs in this view."));
+      showTopics(list,topics,labels);
+      if (!topics.size) list.replaceChildren(el("p","ag-empty",search.value?"No jobs match your search.":"No jobs in this view."));
     }
     render();
     search.oninput = render;
     panel.append(row(heading("OpenClaw jobs"),project?link("All jobs →","agents/crons"):search),
-      row(filters,feedback),list,note("Run times are local. Project assignments only change Studio."));
+      row(filters,feedback),list,note("Topics are inferred from job names. Run times are local. Project assignments only change Studio."));
     if (keys.some(k => k.runtime === null || (k.inventory && !k.fresh) || (k.runtime && !k.inventory)))
       panel.prepend(el("p","ag-warn","Some sources are unavailable. Last known jobs are retained."));
     return panel;
@@ -2332,6 +2377,7 @@
       projectJobs(target, id);
     }
     if (kind === "task") list.classList.add("s-tasks");
+    const manualTopics = new Map();
     for (const e of entries) {
       const change = (status) =>
         run({ action: "set", project: id, entry: e.id, status });
@@ -2394,7 +2440,7 @@
           dialog("Edit cron", form("cron", id, fields, "Save", e, {entry: e.id})));
         edit.setAttribute("aria-label", "Edit " + e.body);
         remove.setAttribute("aria-label", "Remove " + e.body);
-        list.append(box(
+        addJob(manualTopics,cronTopic(e.body),box(
           heading(e.body),
           el("dl", "",
             el("dt", "", "Run by"),
@@ -2413,6 +2459,7 @@
           ),
         );
     }
+    if (manualTopics.size) showTopics(list,manualTopics);
     if (!entries.length) list.append(note(kind === "task" ? "No tasks yet. Press N to add the first one." : "Nothing here yet."));
     out.append(list);
     if (kind === "log") {
