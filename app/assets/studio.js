@@ -957,6 +957,7 @@
       data: Boolean(late.length || spike || (!drop && errors.current == null))};
   }
 
+  let portfolioOrder = "traffic:desc";
   function portfolio(items) {
     const add = shortcut(
       "n",
@@ -982,24 +983,61 @@
       out.append(heading("Create your first project."));
       return out;
     }
+    const sort = el("select", "");
+    const fields = [
+      ["traffic", "Pageviews"], ["product", "Product"], ["shipped", "PRs shipped"],
+      ["errors", "Errors"], ["pending", "Open tasks"], ["name", "Project"],
+    ];
+    for (const [key, label] of fields) {
+      for (const direction of ["desc", "asc"]) {
+        const desc = direction === "desc";
+        const order = key === "name" ? (desc ? "Z–A" : "A–Z") : (desc ? "highest first" : "lowest first");
+        const option = el("option", "", label + " · " + order);
+        option.value = key + ":" + direction;
+        sort.add(option);
+      }
+    }
+    const review = el("option", "", "Needs review first");
+    review.value = "review:desc";
+    sort.add(review);
+    sort.value = portfolioOrder;
     const range = n => iso(today - n * dayMs).slice(5);
     out.append(el("div", "scan-tools",
       el("b", "", flagged + " of " + items.length + " to review"),
       help("Review: overdue sync (36h), 10+ additional errors, or a product or pageview drop of at least 20% and 5 units, or from positive to zero or below. Product uses the first selected database, directory or subscriber chart. Δ means net change. — means no source."),
-      note(growing + "/" + comparable + " product metrics up · " + range(7) + " – " + range(1) + " vs " + range(14) + " – " + range(8) + " · UTC")),
+      note(growing + "/" + comparable + " product metrics up · " + range(7) + " – " + range(1) + " vs " + range(14) + " – " + range(8) + " · UTC"),
+      el("label", "scan-sort", "Sort by", sort)),
       el("div", "scan-grid scan-head", ...["Project", "Signal", "Product", "Pageviews", "PRs shipped", "Errors"].map(t => el("span", "", t))));
-    projects.forEach(({p, product, traffic, shipped, errors, signal, review, data}, i) => {
-      const a = link(p.name, p.id);
-      if (i < 9) shortcut(String(i + 1), a);
-      const status = link(signal, p.id + (data ? "/data" : ""));
-      status.className = review ? "scan-alert" : "scan-status";
-      const section = el("section", "scan-project",
-        el("div", "scan-grid",
-          el("div", "", heading(a), note(p.pending + " open · " + p.ready + "/" + p.total + " checks")),
-          status, scanCell(product, product.c?.name || "Product"), scanCell(traffic, "Pageviews"),
-          scanCell(shipped, "PRs shipped"), scanCell(errors, "Errors")));
-      out.append(section);
-    });
+    const list = el("div", "");
+    out.append(list);
+    function renderRows() {
+      portfolioOrder = sort.value;
+      const [key, direction] = portfolioOrder.split(":");
+      const factor = direction === "desc" ? -1 : 1;
+      const value = x => key === "pending" ? x.p.pending
+        : key === "review" ? Number(x.review) : x[key].current;
+      const ordered = projects.slice().sort((a, b) => {
+        const names = a.p.name.localeCompare(b.p.name);
+        if (key === "name") return factor * names;
+        const left = value(a), right = value(b);
+        if (left == null || right == null) return Number(left == null) - Number(right == null) || names;
+        return factor * (left - right) || names;
+      });
+      list.replaceChildren(...ordered.map(({p, product, traffic, shipped, errors, signal, review, data}, i) => {
+        const a = link(p.name, p.id);
+        if (i < 9) shortcut(String(i + 1), a);
+        const status = link(signal, p.id + (data ? "/data" : ""));
+        status.className = review ? "scan-alert" : "scan-status";
+        const section = el("section", "scan-project",
+          el("div", "scan-grid",
+            el("div", "", heading(a), note(p.pending + " open · " + p.ready + "/" + p.total + " checks")),
+            status, scanCell(product, product.c?.name || "Product"), scanCell(traffic, "Pageviews"),
+            scanCell(shipped, "PRs shipped"), scanCell(errors, "Errors")));
+        return section;
+      }));
+    }
+    sort.onchange = renderRows;
+    renderRows();
     return out;
   }
   function serviceEditor(service = {}) {

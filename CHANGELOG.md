@@ -1,3 +1,6 @@
+# 2026-12-19 — Portfolio sorting
+- Rank projects by PostHog pageviews over seven complete UTC days by default. Sort by product, PRs, errors, open tasks, name or review status, with incomplete metrics last.
+
 # 2026-12-19 — Business context
 - Add versioned business profiles, growth metrics, experiments and searchable learnings. Expose project context through API and MCP with owner-maintained limits, linked work and daily measurements.
 
