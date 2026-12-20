@@ -1,3 +1,6 @@
+# 2026-12-20 — Built with Rattle
+- Allow Studio to count published projects from the canonical Built with Rattle sitemap.
+
 # 2026-12-19 — Project sidebar
 - Choose and reorder sidebar pages in Edit project. Desktop and mobile share each project’s saved layout, without changing links, shortcuts or data.
 
