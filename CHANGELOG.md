@@ -1,3 +1,6 @@
+# 2026-12-20 — Task inbox
+- Open tasks first, searchable briefs, assignee filters and keyboard details. API/MCP: use tasks with a project and optional status and assignee for compact results.
+
 # 2026-12-20 — Built with Rattle
 - Allow Studio to count published projects from the canonical Built with Rattle sitemap.
 

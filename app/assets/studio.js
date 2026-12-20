@@ -57,7 +57,7 @@
     d.showModal();
     d.querySelector("input,textarea")?.focus();
   }
-  function help() {
+  function shortcutHelp() {
     const grid = el("div", "s-keys");
     for (const [title, items] of [
       [
@@ -90,6 +90,7 @@
         [
           ["N", "New project or item"],
           ["↑ ↓", "Move between tasks"],
+          ["Enter", "Show task details"],
           ["X", "Toggle focused task"],
           ["Backspace", "Delete focused task"],
           ["/", "Focus search or editor"],
@@ -122,7 +123,7 @@
     )
       return;
     const k = e.key.toLowerCase();
-    if (k === "?") help();
+    if (k === "?") shortcutHelp();
     else if (k === "escape") go(parts()[1] ? parts()[0] : "");
     else if (k === "/") {
       e.preventDefault();
@@ -175,6 +176,7 @@
       if (cmd.action === "create")
         history.pushState(null, "", "#" + data.projects[0].id);
       if (cmd.action !== "show") offset = 0;
+      if (cmd.action === "task" || parts()[1] !== "tasks") inbox = null;
       shortcuts.clear();
       shortcuts.set("g", () => go("agents"));
       shortcuts.set("v", () => go("services"));
@@ -230,7 +232,7 @@
     const f = el("form", "s-form");
     for (const [name, title, options] of fields) {
       const steps = name === "implementation_notes";
-      const multi = steps || name === "description" || name === "sql" || (name === "body" && action === "log");
+      const multi = steps || name === "description" || name === "sql" || (name === "body" && ["task", "log"].includes(action));
       const i = document.createElement(
         options ? "select" : multi ? "textarea" : "input",
       );
@@ -2221,6 +2223,153 @@
       holder, row(btn("Restore default sidebar", () => save(all.map(c => c.id), true)),
         btn("Save sidebar", () => save(choices.selected())), status));
   }
+  function taskTitle(body) {
+    return body.split(/\n|(?<=[.!?])\s+/u, 1)[0].trim();
+  }
+  function taskMatches(task, status, owner, query) {
+    return (!status || task.status === status) && (!owner || task.assignee === owner)
+      && task.body.toLowerCase().includes(query.trim().toLowerCase());
+  }
+  let inbox;
+  function taskInbox(out, project, entries, choices, add) {
+    const id = project.id;
+    if (inbox?.id !== id) inbox = {id, status:"open", owner:"", query:""};
+    const create = shortcut("n", btn("+ Add task", add));
+    create.classList.add("btn-primary");
+    const filters = el("div", "check-filters");
+    const search = el("input", "");
+    search.type = "search";
+    search.placeholder = "Search tasks…";
+    search.setAttribute("aria-label", "Search tasks");
+    search.value = inbox.query;
+    const owner = el("select", "");
+    owner.setAttribute("aria-label", "Filter by assignee");
+    owner.add(new Option("All assignees", ""));
+    for (const [value, name] of choices) owner.add(new Option(name.split(" · ")[0], value));
+    owner.value = inbox.owner;
+    if (owner.selectedIndex < 0) owner.value = inbox.owner = "";
+    const list = el("div", "s-tasks");
+    const statuses = [["open","Open"], ["done","Done"], ["","All"]];
+    const buttons = statuses.map(([status, label]) => {
+      const button = btn(label, () => { inbox.status = status; render(); });
+      filters.append(button);
+      return button;
+    });
+    function render() {
+      inbox.query = search.value;
+      inbox.owner = owner.value;
+      const matches = entries.filter(e => taskMatches(e, "", inbox.owner, inbox.query));
+      buttons.forEach((button, i) => {
+        const [status, label] = statuses[i];
+        button.setAttribute("aria-pressed", String(status === inbox.status));
+        button.replaceChildren(label, note(String(matches.filter(e => !status || e.status === status).length)));
+      });
+      list.replaceChildren();
+      for (const e of matches) {
+        if (inbox.status && e.status !== inbox.status) continue;
+        const change = status => run({action:"set", project:id, entry:e.id, status});
+        const remove = btn("Remove", () => {
+          if (confirm("Remove " + e.body + "?")) run({action:"remove", project:id, entry:e.id});
+        });
+        const title = taskTitle(e.body);
+        const details = el("div", "task-brief");
+        details.hidden = true;
+        const toggle = btn(title, () => {
+          details.hidden = !details.hidden;
+          toggle.setAttribute("aria-expanded", String(!details.hidden));
+        });
+        toggle.className = "task-title";
+        toggle.setAttribute("aria-expanded", "false");
+        const c = el("input", "");
+        c.type = "checkbox";
+        c.setAttribute("aria-label", (e.status === "done" ? "Reopen " : "Complete ") + title);
+        c.checked = e.status === "done";
+        c.onchange = () => {
+          change(c.checked ? "done" : "open");
+          c.checked = !c.checked;
+        };
+        c.dataset.entry = e.id;
+        c.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown Enter x Backspace Delete");
+        remove.setAttribute("aria-label", "Remove " + e.body);
+        c.onkeydown = (event) => {
+          if (
+            event.isComposing ||
+            event.altKey ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            root.inert
+          )
+            return;
+          const key = event.key.toLowerCase();
+          if (key === "arrowup" || key === "arrowdown") {
+            event.preventDefault();
+            const checks = [...list.querySelectorAll(".s-task input")];
+            checks[checks.indexOf(c) + (key === "arrowup" ? -1 : 1)]?.focus();
+            return;
+          }
+          if (event.repeat) return;
+          if (key === "enter") {
+            event.preventDefault();
+            toggle.click();
+            return;
+          }
+          const deleting = key === "backspace" || key === "delete";
+          if (!deleting && key !== "x") return;
+          event.preventDefault();
+          if (deleting) remove.click();
+          else c.click();
+        };
+        const who = el("select", "");
+        who.setAttribute("aria-label", "Assign " + e.body);
+        for (const [value, name] of choices) who.add(new Option(name, value));
+        who.value = e.assignee;
+        who.onchange = () => {
+          run({
+            action: "assign",
+            project: id,
+            entry: e.id,
+            assignee: who.value,
+          });
+          who.value = e.assignee;
+        };
+        const assigned = choices.find(([value]) => value === e.assignee)?.[1];
+        const badge = btn(e.assignee === "none" ? "Unassigned" : assigned?.split(" · ")[0] || "Unknown", () => {
+          if (details.hidden) toggle.click();
+          who.focus();
+        });
+        badge.className = "task-owner";
+        badge.setAttribute("aria-label", "Change assignee: " + badge.textContent + " · " + title);
+        const brief = e.body.slice(title.length).trim();
+        if (brief) details.append(markdown(brief));
+        details.append(row(el("label", "", "Assigned to", who), remove));
+        const item = el("div", "s-task", c, toggle, badge, details);
+        item.dataset.taskId = e.id;
+        item.dataset.status = e.status;
+        item.dataset.assignee = e.assignee;
+        list.append(item);
+      }
+      if (!list.childElementCount) {
+        const filtered = inbox.query || inbox.owner;
+        const empty = el("div", "task-empty", !entries.length ? "No tasks yet. Press N to add one."
+          : filtered ? "No matching tasks." : inbox.status === "open" ? "All caught up." : "No completed tasks yet.");
+        if (filtered) empty.append(btn("Clear filters", () => {
+          search.value = owner.value = "";
+          render();
+          search.focus();
+        }));
+        list.append(empty);
+      }
+    }
+    search.oninput = owner.onchange = render;
+    search.onkeydown = event => {
+      if (event.key === "Enter") list.querySelector("input")?.focus();
+    };
+    out.append(el("div", "check-heading", out.firstChild, create),
+      el("div", "task-tools", filters, search, owner), list,
+      note("↑ ↓ Move · Enter Details · X Complete or reopen · Backspace Remove"));
+    render();
+  }
   function detail(p) {
     const id = p.id;
     let page = parts()[1];
@@ -2356,7 +2505,7 @@
           "task",
           "task",
           [
-            ["body", "Task"],
+            ["body", "Task · short title first, details on the next line"],
             ["assignee", "Assign to", choices],
           ],
           "Add task",
@@ -2390,6 +2539,10 @@
     if (!kind) return shell;
     const entries = (p.entries || []).filter((e) => e.kind === kind);
     const add = () => dialog(title, form(action, id, fields, title));
+    if (kind === "task") {
+      taskInbox(out, p, entries, choices, add);
+      return shell;
+    }
     if (kind === "process") {
       const create = shortcut("n", btn("+ Add item", add));
       create.classList.add("btn-primary");
@@ -2403,25 +2556,17 @@
             ? "Agent crons only · Studio does not schedule these jobs"
             : kind === "log"
               ? p.logs + (p.logs === 1 ? " update" : " updates")
-              : kind === "task"
-                ? p.pending + " open · " + (p.tasks - p.pending) + " done"
-                : entries.length + (entries.length === 1 ? " item" : " items"),
+              : entries.length + (entries.length === 1 ? " item" : " items"),
         ),
         shortcut("n", btn("+ " + title, add)),
       ),
     );
-    if (kind === "task")
-      out.append(
-        note("↑ ↓ Move · X Complete or reopen · Backspace Remove"),
-      );
-
     const list = box();
     if (kind === "cron") {
       const target = el("div", "ag", note("Checking OpenClaw…"));
       out.append(target, heading("Manual entries"));
       projectJobs(target, id);
     }
-    if (kind === "task") list.classList.add("s-tasks");
     const manualTopics = new Map();
     for (const e of entries) {
       const change = (status) =>
@@ -2430,56 +2575,7 @@
         if (confirm("Remove " + e.body + "?"))
           run({ action: "remove", project: id, entry: e.id });
       });
-      if (kind === "task") {
-        const c = el("input", "");
-        c.type = "checkbox";
-        c.checked = e.status === "done";
-        c.onchange = () => {
-          change(c.checked ? "done" : "open");
-          c.checked = !c.checked;
-        };
-        c.dataset.entry = e.id;
-        c.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown x Backspace Delete");
-        remove.setAttribute("aria-label", "Remove " + e.body);
-        c.onkeydown = (event) => {
-          if (
-            event.isComposing ||
-            event.altKey ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            root.inert
-          )
-            return;
-          const key = event.key.toLowerCase();
-          if (key === "arrowup" || key === "arrowdown") {
-            event.preventDefault();
-            const checks = [...list.querySelectorAll(".s-task input")];
-            checks[checks.indexOf(c) + (key === "arrowup" ? -1 : 1)]?.focus();
-            return;
-          }
-          if (event.repeat) return;
-          const deleting = key === "backspace" || key === "delete";
-          if (!deleting && key !== "x") return;
-          event.preventDefault();
-          if (deleting) remove.click();
-          else c.click();
-        };
-        const who = el("select", "");
-        who.setAttribute("aria-label", "Assign " + e.body);
-        for (const [value, name] of choices) who.add(new Option(name, value));
-        who.value = e.assignee;
-        who.onchange = () => {
-          run({
-            action: "assign",
-            project: id,
-            entry: e.id,
-            assignee: who.value,
-          });
-          who.value = e.assignee;
-        };
-        list.append(row(el("label", "s-task", c, e.body), row(who, remove)));
-      } else if (kind === "cron") {
+      if (kind === "cron") {
         list.classList.add("s-crons");
         const edit = btn("Edit", () =>
           dialog("Edit cron", form("cron", id, fields, "Save", e, {entry: e.id})));
@@ -2505,7 +2601,7 @@
         );
     }
     if (manualTopics.size) showTopics(list,manualTopics);
-    if (!entries.length) list.append(note(kind === "task" ? "No tasks yet. Press N to add the first one." : "Nothing here yet."));
+    if (!entries.length) list.append(note("Nothing here yet."));
     out.append(list);
     if (kind === "log") {
       const more = (n) => {

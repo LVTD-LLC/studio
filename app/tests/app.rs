@@ -2986,6 +2986,10 @@ async fn studio_isolates_accounts_and_keeps_tasks_separate(pool: PgPool) {
     assert_eq!(project["total"], 33);
     let task = &project["entries"][0];
     assert_eq!(task["assignee"], "owner");
+    let (_, _, queue) = send(&app, post_cmd(&a, json!({"action":"tasks","project":id,"assignee":"owner"}))).await;
+    let queue = json_of(&queue);
+    assert_eq!(queue["tasks"][0]["id"], task["id"]);
+    assert!(queue.get("projects").is_none());
     let (status, _, error) = send(&app, post_cmd(&a, json!({"action":"assign","project":id}))).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(json_of(&error)["error"].as_str().unwrap().contains("entries[].id"));
