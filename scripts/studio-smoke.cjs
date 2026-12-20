@@ -12,7 +12,7 @@ const fs = require("node:fs");
       id: "demo", name: "Demo", pending: 3, tasks: 3, logs: 0, crons: 0, ready: 0, total: 0,
       sources: { stripe: { synced: "2026-12-10T12:00:00Z" }, openseo: {} },
       entries: ["one", "two", "three"].map(id => ({
-        id, kind: "task", status: "open", assignee: "none", body: id,
+        id, kind: "task", status: "open", assignee: "none", body: id === "one" ? "Review homepage. Check mobile." : id,
       })),
     };
     await page.route("**/*", route => {
@@ -30,10 +30,28 @@ const fs = require("node:fs");
     const press = key => page.keyboard.press(key);
     const focused = id => page.waitForSelector('[data-entry="' + id + '"]:focus');
     await focused("one");
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({width, height:800});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await press("Enter");
+    await page.getByText("Check mobile.").waitFor();
+    await press("Enter");
+    const search = page.getByRole("searchbox");
+    await search.fill("mobile");
+    assert.equal(await page.locator(".s-task").count(), 1);
+    await search.fill("");
+    await press("Enter");
     await press("ArrowDown");
     await focused("two");
     await press("x");
-    await page.waitForSelector('[data-entry="two"]:checked:focus');
+    await focused("three");
+    await page.getByRole("button", {name:/^Done/}).click();
+    await page.locator('[data-entry="two"]:checked').focus();
+    await press("x");
+    await page.getByRole("button", {name:/^Open  *3/}).click();
+    await page.locator('[data-entry="two"]').focus();
+
     await press("ArrowUp");
     await focused("one");
     await press("ArrowDown");
@@ -62,6 +80,10 @@ const fs = require("node:fs");
     await press("Escape");
     await page.waitForSelector("dialog", { state: "detached" });
     await page.setViewportSize({ width: 1280, height: 900 });
+    if (process.argv.includes("--tasks-only")) {
+      console.log("Task smoke passed");
+      return;
+    }
     await press("g");
     await page.getByLabel("Find agents").fill("editor");
     assert.equal(await page.locator(".s-directory section").count(), 1);

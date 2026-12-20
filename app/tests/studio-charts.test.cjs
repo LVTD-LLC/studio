@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {cronTopic, cronInventory, root, detail, strategyPage, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {taskTitle, taskMatches, cronTopic, cronInventory, root, detail, strategyPage, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -511,4 +511,15 @@ test("sidebar order and visibility apply to both menus and leave a recovery path
   assert.deepEqual(options(),["","tasks","edit"]);
   assert.deepEqual(nodes(nav,"a").map(a => a.href),["#demo","#","#demo","#demo/tasks","#demo/edit"]);
   assert.deepEqual(nodes(ctx.ui.detail({...project,sidebar:[]}),"option").map(o=>o.value),["","edit"]);
+});
+
+test("task inbox distinguishes headline from searchable handoff", () => {
+  const { taskTitle, taskMatches } = ctx.ui;
+  const task = {body:"Review example.org. Verify mobile layout.", assignee:"a", status:"open"};
+  assert.equal(taskTitle(task.body), "Review example.org.");
+  assert.equal(taskTitle("Review v1.2\nCheck links"), "Review v1.2");
+  assert.equal(taskMatches(task, "open", "a", "MOBILE"), true);
+  assert.equal(taskMatches(task, "done", "", ""), false);
+  assert.equal(taskMatches(task, "", "owner", ""), false);
+  assert.equal(taskMatches(task, "", "", "missing"), false);
 });
