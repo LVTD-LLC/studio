@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO entries(project_id,kind,category,body,actor)\n                SELECT id,$1,$2,$3,$6 FROM projects WHERE id=$4 AND owner_id=$5 RETURNING id",
+  "query": "INSERT INTO entries(project_id,kind,category,body,actor,status)\n                SELECT id,$1,$2,$3,$6,$7 FROM projects WHERE id=$4 AND owner_id=$5 RETURNING id",
   "describe": {
     "columns": [
       {
@@ -22,6 +22,7 @@
         "Text",
         "Uuid",
         "Uuid",
+        "Text",
         "Text"
       ]
     },
@@ -29,5 +30,5 @@
       false
     ]
   },
-  "hash": "c8eeed4f014c30a674eda5c46a984ec44779b2c91bcaffe56dc5fea4f4e08d72"
+  "hash": "52f2c4ba376fdfc920350049d6fda87f10e603c441234880245fb61d1de19672"
 }

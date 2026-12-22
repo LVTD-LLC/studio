@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 function element(tag) {
   return {
-    tag, value: "", children: [], style: {}, classList: { add() {} },
+    tag, dataset: {}, value: "", children: [], style: {}, classList: { add() {} },
     replaceChildren(...items) { this.children = items; },
     get firstChild() { return this.children[0]; },
     add(option) { this.append(option); },
@@ -27,7 +27,7 @@ const ctx = {
   document: { querySelector: element, createElement: element, createElementNS: (_, t) => element(t) },
   addEventListener() {},
 };
-vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {taskTitle, taskMatches, cronTopic, cronInventory, root, detail, strategyPage, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
+vm.runInNewContext(source.replace(/  route\(\);\s*\}\)\(\);\s*$/, "  globalThis.ui = {checklistMatrix, taskTitle, taskMatches, cronTopic, cronInventory, root, detail, strategyPage, portfolio, metrics, checklist, template, agents, sources}; })();"), ctx);
 
 test("Projects omits the chart settings link", () => {
   const view = ctx.ui.portfolio([{id:"demo", name:"Demo"}]);
@@ -438,7 +438,8 @@ test("portfolio ranks complete PostHog weeks, keeps gaps last and rebinds shortc
   sort.value = "pending:desc";
   sort.onchange();
   assert.deepEqual(order(), ["#B","#A","#C"]);
-  assert.equal(nodes(view,"a")[0]["aria-keyshortcuts"], "1");
+  assert.equal(nodes(view,"a").find(a => a.href === "#B")["aria-keyshortcuts"], "1");
+  assert.ok(nodes(view,"a").some(a => a.href === "#checklists"));
   sort.value = "name:asc";
   sort.onchange();
   assert.deepEqual(order(), ["#A","#B","#C"]);
@@ -522,4 +523,32 @@ test("task inbox distinguishes headline from searchable handoff", () => {
   assert.equal(taskMatches(task, "done", "", ""), false);
   assert.equal(taskMatches(task, "", "owner", ""), false);
   assert.equal(taskMatches(task, "", "", "missing"), false);
+});
+
+test("checklist matrix aligns rows, creates missing cells once and rolls back failed edits", async () => {
+  const view = ctx.ui.checklistMatrix([
+    {id:"a", name:"A", entries:[{id:"one", category:"SEO", body:"Index", status:"done"}]},
+    {id:"b", name:"B", entries:[{id:"two", category:"Custom", body:"Index", status:"paused"}]},
+  ], "SEO\tIndex\tVerify");
+  const cells = nodes(view,"select");
+  assert.deepEqual(cells.map(c => c.value), ["done","","","paused"]);
+  assert.equal(nodes(view,"a").at(-1).href, "#b/checklist");
+  const requests = [];
+  ctx.fetch = async (_, options) => {
+    requests.push(JSON.parse(options.body));
+    return {ok:requests.length < 3, headers:{get:()=>"application/json"}, json:async()=>({entry_id:"new"})};
+  };
+  const cell = cells[1];
+  cell.options = [{remove(){}}];
+  for (const value of ["blocked","done","na"]) {
+    cell.value = value;
+    await cell.onchange();
+  }
+  assert.equal(requests[0].action,"checklist");
+  assert.equal(requests[0].description,"Verify");
+  assert.deepEqual(requests[1], {action:"set",project:"b",entry:"new",status:"done"});
+  assert.equal(cell.value,"done");
+  assert.equal(cell.disabled,false);
+  assert.equal(nodes(view,"small")[1].textContent,"1/2");
+  delete ctx.fetch;
 });
