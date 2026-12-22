@@ -1,3 +1,6 @@
+# 2026-12-22 — Cron inspector
+- Open a discovered job to inspect its configured model, screened prompt and run metadata without storing prompts in Studio.
+
 # 2026-12-22 — Built with Go
 - Allow Studio to count published project URLs on builtwithgo.com.
 

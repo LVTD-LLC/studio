@@ -1055,3 +1055,117 @@ body:has(#studio) .container{max-width:1440px}
   background: color-mix(in srgb, #d9a21b 24%, transparent);
 }
 #studio:has(.cl) { width: min(96%, 1920px); }
+
+#studio dialog.cron-detail {
+  margin: 0 0 0 auto;
+  padding: 0;
+  width: min(38rem, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: var(--card);
+  color: var(--fg);
+  font-family: var(--font);
+  box-shadow: -8px 0 24px rgba(0,0,0,.12);
+  overflow-y: auto;
+}
+.cron-detail[open] { animation: cron-detail-in .16s ease-out; }
+.cron-detail::backdrop { background: rgba(0,0,0,.35); }
+@keyframes cron-detail-in {
+  from { transform: translateX(1.5rem); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cron-detail[open] { animation: none; }
+}
+.cron-detail-body {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+.cron-detail header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.cron-detail h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.cron-detail h3 {
+  margin: 0;
+  font-size: .75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--fg-muted);
+}
+.cron-detail-close {
+  flex: none;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.cron-detail dl {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: .4rem .75rem;
+  margin: 0;
+  font-size: .875rem;
+}
+.cron-detail dt { color: var(--fg-muted); }
+.cron-detail dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cron-detail code {
+  font-family: var(--mono);
+  font-size: .8rem;
+  user-select: all;
+}
+.cron-detail-live {
+  display: grid;
+  gap: .75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.cron-detail small { color: var(--fg-muted); }
+.cron-detail pre {
+  margin: 0;
+  max-height: 22rem;
+  padding: .75rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  font-family: var(--mono);
+  font-size: .8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cron-detail pre:focus-visible,
+.cron-detail-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cron-detail-error {
+  margin: 0;
+  font-size: .875rem;
+  color: var(--accent);
+}
+@media (max-width: 480px) {
+  #studio dialog.cron-detail { border-left: 0; }
+  .cron-detail-body { padding: 1rem; }
+  .cron-detail dl { grid-template-columns: 1fr; gap: .1rem; }
+  .cron-detail dd { margin-bottom: .5rem; }
+}
+.job-inspect{background:none;border:0;padding:0;text-align:left;font:inherit;font-weight:650;font-size:15px;line-height:1.4;color:inherit;cursor:pointer;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:3px}
+.job-inspect:hover,.job-inspect:focus-visible{color:var(--accent);text-decoration-color:currentColor}

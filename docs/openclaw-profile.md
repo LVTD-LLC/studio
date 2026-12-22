@@ -87,3 +87,20 @@ Only the adapter and the matching worker may access the socket; the socket
 transports intermediate job metadata before display filtering. Keep local.cjs
 beside gateway.cjs in both images. Replace the worker on Gateway container
 replacement; never run two workers against the same directory.
+
+## Inspect a job
+
+Select a job name for its schedule, project, status and a live configuration
+lookup. This is a separate, uncached browser action: Studio checks the signed-in
+owner's key before posting {entry,job} UUIDs to the private adapter. Deploy
+server.cjs, gateway.cjs and local.cjs together, including the loopback workers.
+Health-only bridges still show the inventory but cannot supply live details.
+No new Gateway permissions, cron writes, or run logs are involved.
+
+The adapter now has access to return one prompt. Treat the adapter credential
+and signed-in account as sensitive. Only use with jobs whose instructions the
+account owner may read. Common credential patterns suppress the entire prompt;
+this is best-effort, not a secret detector. Never embed credentials in jobs.
+Only agent messages and system event text are displayed (32,000 character
+limit); commands, delivery targets, raw errors and output are excluded.
+The model is a recognized job override or Gateway default, not execution history.

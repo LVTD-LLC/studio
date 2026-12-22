@@ -1326,6 +1326,85 @@
     }
   }
 
+  function cronDetail(k, j, agent, label, status, topic) {
+    const dash = "—";
+    const when = (t) => (t ? date(t) : dash);
+    const pair = (name, value) => [el("dt", "", name), el("dd", "", value ?? dash)];
+    const list = (...pairs) => el("dl", "", ...pairs.flat());
+    const title = el("h2", "", j.name);
+    title.id = "cron-detail-title";
+    const close = btn("×", () => dialog.close());
+    close.classList.add("cron-detail-close");
+    close.setAttribute("aria-label", "Close job details");
+    const live = el("div", "cron-detail-live");
+    live.setAttribute("aria-live", "polite");
+    const dialog = el("dialog", "cron-detail", el("div", "cron-detail-body",
+      el("header", "", title, close),
+      list(
+        pair("Agent", agent),
+        pair("Project", label),
+        pair("Topic", topic),
+        pair("Status", status),
+        pair("Schedule", j.schedule),
+        pair("Last run", when(j.last)),
+        pair("Next run", when(j.next)),
+        pair("ID", el("code", "", j.id))),
+      live));
+    dialog.setAttribute("aria-labelledby", title.id);
+    const abort = new AbortController();
+    dialog.addEventListener("close", () => {
+      abort.abort();
+      dialog.remove();
+    });
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+    root.append(dialog);
+    dialog.showModal();
+    if (j.removed) {
+      live.append(note("Inactive job. Live configuration is not available."));
+      return;
+    }
+    live.setAttribute("aria-busy", "true");
+    live.append(note("Loading configuration…"));
+    const secs = (ms) => (ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s");
+    fetch("/dashboard/studio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      signal: abort.signal,
+      body: JSON.stringify({ action: "cron_detail", entry: k.entry, external_id: j.id }),
+    }).then((r) => {
+      if (!r.ok || r.redirected) throw Error();
+      return r.json();
+    }).then((d) => {
+      const model = d.model
+        ? d.model + (d.inherited ? " (inherited)" : "")
+        : d.inherited ? "Inherited default" : null;
+      const prompt = d.prompt == null
+        ? note("No prompt supplied or hidden for privacy.")
+        : el("pre", "ph-no-capture ph-mask", d.prompt);
+      if (d.prompt != null) prompt.tabIndex = 0;
+      live.replaceChildren(
+        list(
+          pair("Configured model", model),
+          pair("Kind", d.kind),
+          pair("Thinking", d.thinking),
+          pair("Timeout", d.timeout_s == null ? null : d.timeout_s + " s"),
+          pair("Last duration", d.duration_ms == null ? null : secs(d.duration_ms)),
+          pair("Consecutive errors", d.errors == null ? null : String(d.errors))),
+        note("Individual runs may use a fallback model."),
+        el("h3", "", "Prompt"),
+        prompt,
+        ...(d.truncated ? [note("Prompt truncated.")] : []),
+        note("Checked · " + (d.checked ? date(d.checked * 1000) : dash)));
+    }).catch((e) => {
+      if (e.name === "AbortError") return;
+      const error = el("p", "cron-detail-error", "Configuration unavailable right now.");
+      error.setAttribute("role", "alert");
+      live.replaceChildren(error);
+    }).finally(() => live.removeAttribute("aria-busy"));
+  }
   function cronInventory(keys, catalog, project) {
     const projects = new Map(catalog.map(p => [p.id, p.name]));
     const panel = el("section", "ag-panel discovered");
@@ -1375,7 +1454,9 @@
         const topic = cronTopic(j.name);
         if ((active !== "All" && group !== active) ||
             ![topic,j.name,j.id,agent,label,j.schedule,jobSchedule(j.schedule),status].join(" ").toLowerCase().includes(search.value.trim().toLowerCase())) continue;
-        const title = el("strong","",j.name);
+        const title = btn(j.name, () => cronDetail(k,j,agent,label,status,topic));
+        title.className = "job-inspect";
+        title.setAttribute("aria-haspopup","dialog");
         title.title = j.id;
         const info = el("div","job-info",title,el("div","job-meta",
           ...(keys.length>1 ? [link(agent,"agents/"+k.entry)," · "] : []),

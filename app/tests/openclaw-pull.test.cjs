@@ -14,3 +14,20 @@ test("Gateway data reduces to uptime and enabled cron counts; no names, errors o
   });
   assert.throws(()=>summary(hello,{}, {jobs,total:6,hasMore:true}));
 });
+
+test("job inspection limits prompt exposure and distinguishes overrides",()=>{
+  const {detail}=require("../../scripts/openclaw/gateway.cjs");
+  const job={payload:{kind:"agentTurn",message:"run\n<report>",model:"anthropic/claude-fable-5-2"},
+    state:{lastError:"private",lastDurationMs:0},delivery:{to:"private"}};
+  const d=detail(job,"openai/gpt-5");
+  assert.equal(d.prompt,job.payload.message);
+  assert.equal(d.model,job.payload.model);
+  assert.equal(d.duration_ms,0);
+  assert.equal(d.inherited,false);
+  assert.ok(!JSON.stringify(d).includes("private"));
+  delete job.payload.model;
+  job.payload.message="Authorization: Bearer private";
+  assert.equal(detail(job,"openai/gpt-5").prompt,null);
+  assert.equal(detail(job,"openai/gpt-5").model,"openai/gpt-5");
+  assert.equal(detail({payload:{kind:"command",command:"private"}},"openai/gpt-5").prompt,null);
+});

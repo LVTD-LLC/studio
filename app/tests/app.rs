@@ -1788,6 +1788,8 @@ async fn mcp_serves_the_account_tool_with_api_keys(pool: PgPool) {
     let key_id = &json_of(&profiles)["keys"][0]["entry"];
     let profile = serde_json::json!({"action":"agent","entry":key_id,"name":"Scout","role":"Research","body":"Checks dates","image":"https://example.com/avatar.png"});
     let (_, other) = settings_user(&pool, "other-agent@example.com").await;
+    let lookup = serde_json::json!({"action":"cron_detail","entry":key_id,"external_id":uuid::Uuid::nil()});
+    assert_eq!(send(&app, json_post("/dashboard/studio", &lookup, Some(&other))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(send(&app, json_post("/dashboard/studio", &profile, Some(&other))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(send(&app, json_post("/dashboard/studio", &profile, Some(&cookie))).await.0, StatusCode::OK);
     for (session, expected) in [(&cookie, StatusCode::OK), (&other, StatusCode::UNPROCESSABLE_ENTITY)] {
