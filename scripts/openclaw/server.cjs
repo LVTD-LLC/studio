@@ -39,6 +39,15 @@ https.createServer({key:file("server.key"),cert:file("server.crt"),minVersion:"T
       }
       catalog=JSON.parse(body);
     }
+    if(catalog?.job){
+      const {job,entry}=catalog;
+      const d=devices.find(x=>x.entry===entry);
+      if(!d || typeof job!=="string" || !/^[a-f0-9-]{36}$/.test(job))throw Error("invalid");
+      const data=d.local===true ? await require("./local.cjs").readLocal(entry,undefined,job)
+        : await readGateway("wss://"+d.host,d.device,false,job);
+      res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});
+      return res.end(JSON.stringify({...data,checked:Math.floor(Date.now()/1000)}));
+    }
     const result={};
     for(const [entry,data] of Object.entries(await collect())){
       if(catalog && !catalog.keys.includes(entry)) continue;

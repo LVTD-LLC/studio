@@ -50,7 +50,28 @@ struct Counts {
 }
 type Reports = HashMap<Uuid, Option<Health>>;
 
-async fn fetch(adapter: &Adapter, catalog: &Value) -> Option<Reports> {
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Detail {
+    kind: String,
+    model: Option<String>,
+    inherited: bool,
+    thinking: Option<String>,
+    timeout_s: Option<u64>,
+    duration_ms: Option<u64>,
+    errors: Option<u64>,
+    prompt: Option<String>,
+    truncated: bool,
+    checked: i64,
+}
+
+pub(super) async fn detail(entry: Uuid, job: Uuid) -> Result<Value, ApiError> {
+    let adapter = ADAPTER.as_ref().ok_or_else(missing)?;
+    let result: Detail = fetch(adapter, &json!({"entry":entry,"job":job})).await.ok_or_else(missing)?;
+    Ok(json!(result))
+}
+
+async fn fetch<T: serde::de::DeserializeOwned>(adapter: &Adapter, catalog: &Value) -> Option<T> {
     let mut res = adapter.client.post(adapter.url.clone()).json(catalog).bearer_auth(&adapter.key).send().await.ok()?;
     if res.status() != StatusCode::OK {
         return None;
@@ -162,7 +183,7 @@ pub(super) async fn attach(db: &app_core::Pool, owner: Uuid, c: &Command, data: 
     let catalog = json!({"keys":keys,"projects":projects.iter().map(|p|json!({"id":p.id,"name":p.name,"domain":p.domain,"repo":p.repo})).collect::<Vec<_>>()});
     data["catalog"] = catalog["projects"].clone();
     let reports = if let Some(adapter) = ADAPTER.as_ref() {
-        let reports = fetch(adapter, &catalog).await;
+        let reports: Option<Reports> = fetch(adapter, &catalog).await;
         if reports.is_none() {
             data["runtime_unavailable"] = json!(true);
         }

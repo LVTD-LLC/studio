@@ -478,6 +478,7 @@ test("topic counts follow search, assignment, project scope and inactive filters
   const catalog=[{id:"a",name:"One"}];
   const titles = v => nodes(v,"summary").map(s=>content(s).trim().replace(/ +/g," "));
   const all=ctx.ui.cronInventory([k],catalog);
+  assert.equal(nodes(all,"button").filter(b=>b["aria-haspopup"]==="dialog").length,3);
   assert.deepEqual(titles(all),["Content 1","Outreach 2 2 need attention"]);
   const search=nodes(all,"input")[0];
   search.value="outreach"; search.oninput();

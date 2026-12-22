@@ -152,7 +152,22 @@ pub async fn browser(
     State(state): State<SharedState>,
     app_auth::CurrentUser(user): app_auth::CurrentUser,
     Json(c): Json<Command>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<impl axum::response::IntoResponse, ApiError> {
+    let data = if c.action == "cron_detail" {
+        let entry = c.entry.ok_or_else(invalid)?;
+        let job = Uuid::parse_str(c.external_id.as_deref().ok_or_else(invalid)?).map_err(|_| invalid())?;
+        let owned = agents(&state.pool, user.id, &c, Some(entry)).await?;
+        if owned["keys"][0]["entry"] != json!(entry) {
+            return Err(missing());
+        }
+        Json(runtime::detail(entry, job).await?)
+    } else {
+        browser_command(&state, user.id, c).await?
+    };
+    Ok(([(axum::http::header::CACHE_CONTROL, "private, no-store")], data))
+}
+
+async fn browser_command(state: &SharedState, owner: Uuid, c: Command) -> Result<Json<Value>, ApiError> {
     if c.action == "checklists" {
         let projects = sqlx::query_scalar!(
             r#"SELECT jsonb_build_object('id',p.id,'name',p.name,'entries',coalesce((
@@ -161,11 +176,11 @@ pub async fn browser(
                 FROM entries e WHERE e.project_id=p.id AND e.kind='process'
             ),'[]'::jsonb)) AS "project!"
             FROM projects p WHERE p.owner_id=$1 ORDER BY lower(p.name),p.id"#,
-            user.id
+            owner
         )
         .fetch_all(&state.pool)
         .await?;
-        let saved = sqlx::query_scalar!("SELECT body FROM checklist_templates WHERE owner_id=$1", user.id)
+        let saved = sqlx::query_scalar!("SELECT body FROM checklist_templates WHERE owner_id=$1", owner)
             .fetch_optional(&state.pool)
             .await?;
         return Ok(Json(
@@ -173,14 +188,14 @@ pub async fn browser(
         ));
     }
     if c.action == "save_limits" {
-        return Ok(Json(strategy::save(&state.pool, user.id, None, &c).await?));
+        return Ok(Json(strategy::save(&state.pool, owner, None, &c).await?));
     }
     if matches!(c.action.as_str(), "agents" | "agent" | "cron_choice") {
-        let mut data = agents(&state.pool, user.id, &c, None).await?;
-        runtime::attach(&state.pool, user.id, &c, &mut data).await?;
+        let mut data = agents(&state.pool, owner, &c, None).await?;
+        runtime::attach(&state.pool, owner, &c, &mut data).await?;
         return Ok(Json(data));
     }
-    Ok(Json(run(&state, user.id, None, c).await?))
+    Ok(Json(run(state, owner, None, c).await?))
 }
 fn invalid() -> ApiError {
     Status(StatusCode::UNPROCESSABLE_ENTITY, "Check the action, required fields and lengths.".into())

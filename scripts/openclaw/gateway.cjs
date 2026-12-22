@@ -17,7 +17,7 @@ function connect(device, {nonce, ts}) {
     device:{id:device.id,publicKey:device.publicKey,signature,signedAt:ts,nonce}};
 }
 
-function readGateway(url, device, enroll=false) {
+function readGateway(url, device, enroll=false, jobId=null) {
   return new Promise((resolve,reject)=>{
     if (url!=="ws://127.0.0.1:18789" && !/^wss:\/\/[a-z0-9.-]+$/.test(url)) throw Error("transport");
     const ws=new WebSocket(url);
@@ -55,6 +55,11 @@ function readGateway(url, device, enroll=false) {
         if(msg.id==="cron.list")jobs=p;
         if(hello && model && jobs){
           const health=summary(hello,model,jobs);
+          if(jobId){
+            const job=jobs.jobs.find(j=>j.id===jobId);
+            if(!job)throw Error("missing");
+            return finish(null,detail(job,typeof model==="string"?model:model.primary));
+          }
           const inventory=jobs.jobs.map(({id,name,enabled,schedule,state,payload})=>{
             const {lastRunStatus,lastStatus,lastRunAtMs,nextRunAtMs,runningAtMs}=state||{};
             const prompt=payload?.message ?? payload?.text;
@@ -96,3 +101,22 @@ function summary(hello, model, page) {
     uptime_s:Math.floor(uptime/1000),crons:counts};
 }
 module.exports={identity,readGateway,summary};
+
+// Called only for a single live lookup, never part of the cached inventory.
+function detail({payload:p={},state:s={}},fallback){
+  const kind=["agentTurn","systemEvent","command"].includes(p.kind)?p.kind:"other";
+  const agent=kind==="agentTurn";
+  const inherited=agent && !p.model;
+  const id=agent && (p.model || fallback);
+  const model=typeof id==="string" && (/^(?:openai|openai-codex|anthropic|google|zai|openrouter)\/(?:[a-z0-9.-]+\/)?(?:gpt-|claude-|glm-|gemini-|o[134])[a-z0-9._-]{1,64}$/i.test(id) ||
+    /^(?:gpt-|claude-|gemini-|glm-|opus$|sonnet$|fable$)[a-z0-9._-]*$/i.test(id)) ? id : null;
+  const text=agent?p.message:kind==="systemEvent"?p.text:null;
+  // Withhold the whole prompt on common credential patterns, including multiline keys.
+  const sensitive=/-----BEGIN .*PRIVATE KEY|\bbearer\s+\S+|(?:password|passwd|secret|token|api[_ -]?key|authorization|cookie)["']?\s*[:=]\s*\S|:\/\/[^/\s]+:[^/\s]+@|\b(?:sk-|xox[baprs]-|gh[pousr]_|github_pat_|AKIA)[\w-]{8,}|\b[\w-]{60,}\b/i;
+  const safe=typeof text==="string" && text.trim() && !sensitive.test(text);
+  const number=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+  return {kind,model,inherited,thinking:["off","minimal","low","medium","high","xhigh","adaptive","max"].includes(p.thinking)?p.thinking:null,
+    timeout_s:number(p.timeoutSeconds),duration_ms:number(s.lastDurationMs),errors:number(s.consecutiveErrors),
+    prompt:safe?text.slice(0,32000):null,truncated:!!safe && text.length>32000};
+}
+module.exports.detail=detail;
