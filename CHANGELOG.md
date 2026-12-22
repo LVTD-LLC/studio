@@ -1,3 +1,6 @@
+# 2026-12-22 — Built with Go
+- Allow Studio to count published project URLs on builtwithgo.com.
+
 # 2026-12-22 — Studio analytics and Omarchy Dispatch newsletter
 - Turn on PostHog and Sentry in production, without session replay. Allow Studio to read Omarchy Dispatch’s weekly newsletter list counts.
 
