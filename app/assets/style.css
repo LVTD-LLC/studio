@@ -949,3 +949,109 @@ body:has(#studio) .container{max-width:1440px}
 #studio .job-topic>summary:hover{background:var(--accent-soft)}
 .job-count,.job-topic summary .ag-warn{display:inline-block;margin-inline-start:.75rem;font-size:.81rem;font-variant-numeric:tabular-nums}
 .job-count{color:var(--quiet);padding:1px 8px;border:1px solid var(--border);border-radius:1rem;background:var(--card)}
+
+/* Portfolio checklist matrix */
+.cl-help { color: var(--fg-muted); font-size: .88rem; }
+.cl-wrap {
+  overflow: auto;
+  max-height: max(16rem, 70dvh);
+  scroll-padding: 3rem 0 0 clamp(8rem, 34vw, 12rem);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.cl-grid {
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+  color: var(--fg);
+}
+.cl-grid th,
+.cl-grid td {
+  padding: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  text-align: left;
+}
+.cl-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-width: 7rem;
+  padding: 0.35rem 0.5rem;
+  overflow-wrap: anywhere;
+  max-width: 12rem;
+}
+.cl-grid thead .cl-corner {
+  left: 0;
+  z-index: 3;
+}
+.cl-count {
+  margin-left: 0.4rem;
+  color: var(--fg-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.cl-cat th {
+  padding: 0.3rem 0.5rem;
+  background: color-mix(in srgb, var(--fg) 7%, var(--card));
+  color: var(--fg-muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cl-cat span {
+  display: inline-block;
+  position: sticky;
+  left: 0.5rem;
+}
+.cl-grid .cl-item {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: clamp(8rem, 34vw, 12rem);
+  overflow-wrap: anywhere;
+  max-width: 18rem;
+  padding: 0.3rem 0.5rem;
+  font-weight: 500;
+}
+#studio .cl-cell select {
+  display: block;
+  width: 100%;
+  min-height: 1.9rem;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cl-cell option {
+  background: var(--card);
+  color: var(--fg);
+}
+#studio .cl-cell select:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+#studio .cl-cell select:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+#studio .cl-cell select[data-status=""],
+#studio .cl-cell select[data-status="na"] {
+  color: var(--fg-muted);
+}
+#studio .cl-cell select[data-status="done"] {
+  background: color-mix(in srgb, #2e9e5b 24%, transparent);
+}
+#studio .cl-cell select[data-status="blocked"] {
+  background: color-mix(in srgb, #d64545 24%, transparent);
+}
+#studio .cl-cell select[data-status="paused"] {
+  background: color-mix(in srgb, #d9a21b 24%, transparent);
+}
+#studio:has(.cl) { width: min(96%, 1920px); }

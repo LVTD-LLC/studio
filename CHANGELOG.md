@@ -1,3 +1,6 @@
+# 2026-12-22 — Portfolio checklists
+- Compare projects side by side and update statuses or add missing checklist items directly in the grid.
+
 # 2026-12-20 — Task inbox
 - Open tasks first, searchable briefs, assignee filters and keyboard details. API/MCP: use tasks with a project and optional status and assignee for compact results.
 

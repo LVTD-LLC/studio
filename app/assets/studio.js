@@ -137,7 +137,7 @@
     offset = 0;
     const [project] = parts();
     run(
-      ["agents", "services", "template"].includes(project)
+      ["agents", "services", "checklists", "template"].includes(project)
         ? { action: project }
         : project
           ? { action: "show", project }
@@ -147,7 +147,7 @@
   async function run(cmd, onSaved) {
     if (
       root.inert &&
-      !["show", "agents", "services", "template", "list"].includes(cmd.action)
+      !["show", "agents", "services", "checklists", "template", "list"].includes(cmd.action)
     )
       return;
     const seq = ++request;
@@ -180,7 +180,8 @@
       shortcuts.clear();
       shortcuts.set("g", () => go("agents"));
       shortcuts.set("v", () => go("services"));
-      const page = data.services ? services(data.services) : ["template", "save_template"].includes(cmd.action)
+      const page = cmd.action === "checklists" ? checklistMatrix(data.projects, data.body)
+        : data.services ? services(data.services) : ["template", "save_template"].includes(cmd.action)
         ? template(data.body, cmd.action === "save_template")
         : data.keys
           ? agents(data.keys, data.runtime_unavailable, parts()[1], data.catalog)
@@ -986,7 +987,7 @@
     const flagged = projects.filter(x => x.review).length;
     const growing = projects.filter(x => x.product.diff > 0).length;
     const comparable = projects.filter(x => x.product.diff != null).length;
-    const out = el("div", "scan", row(el("h1", "", "Portfolio"), add));
+    const out = el("div", "scan", row(el("h1", "", "Portfolio"), row(link("Checklists", "checklists"), add)));
     if (!items.length) {
       out.append(heading("Create your first project."));
       return out;
@@ -2099,6 +2100,161 @@
       out.append(btn("Older", () => turn(20)));
     return out;
   }
+  const checkStatuses = [["open","Open"], ["blocked","Blocked"], ["paused","Paused"], ["done","In place"], ["na","N/A"]];
+  const checklistMatrix = (projects, templateBody) => {
+    // Rows are keyed by category + body + occurrence, so duplicates line up across projects.
+    const keyer = () => {
+      const seen = new Map();
+      return (category, body) => {
+        const k = JSON.stringify([category, body]);
+        const n = seen.get(k) || 0;
+        seen.set(k, n + 1);
+        return k + "\t" + n;
+      };
+    };
+    const groups = new Map(); // category -> rows; template rows are inserted first
+    const known = new Set();
+    const addRow = (key, { category = "", body = "", description = "", notes = "" }) => {
+      if (known.has(key)) return;
+      known.add(key);
+      if (!groups.has(category)) groups.set(category, []);
+      groups.get(category).push({ key, category, body, description, notes });
+    };
+
+    const templateKey = keyer();
+    for (const line of (templateBody || "").split(/\r?\n/)) {
+      const [category = "", body = "", description = "", notes = ""] = line
+        .split("\t")
+        .map((s) => s.trim());
+      if (!body) continue;
+      addRow(templateKey(category, body), { category, body, description, notes });
+    }
+
+    const cols = projects.map((p) => {
+      const key = keyer();
+      const byKey = new Map();
+      for (const e of p.entries) {
+        const k = key(e.category || "", e.body || "");
+        byKey.set(k, e);
+        addRow(k, e);
+      }
+      const selects = [];
+      const count = el("small", "cl-count");
+      count.title = "done / applicable";
+      const recount = () => {
+        const done = selects.filter((s) => s.value === "done").length;
+        const applicable = selects.filter((s) => s.value && s.value !== "na").length;
+        count.textContent = done + "/" + applicable;
+      };
+      return { p, byKey, selects, count, recount };
+    });
+
+    const view = el("div", "cl");
+
+    const cell = (col, item) => {
+      const { p } = col;
+      const entry = col.byKey.get(item.key);
+      let id = entry?.id;
+      let saved = entry?.status || "";
+      const options = [...(id ? [] : [["", "＋ Add"]]), ...checkStatuses];
+      if (!options.some(([value]) => value === saved)) options.push([saved, saved]);
+      const select = el(
+        "select",
+        "",
+        ...options.map(([value, label]) => {
+          const o = el("option", "", label);
+          o.value = value;
+          return o;
+        }),
+      );
+      select.value = saved;
+      select.setAttribute("aria-label", p.name + ": " + item.category + " / " + item.body);
+      const paint = () => {
+        select.dataset.status = select.value;
+        col.recount();
+      };
+      select.onchange = async () => {
+        const status = select.value;
+        if (!status) return;
+        const say = (text) => view.isConnected && (notice.textContent = text); // no stale errors after navigation
+        select.disabled = true;
+        paint();
+        say("");
+        try {
+          if (id) {
+            await businessRequest({ action: "set", project: p.id, entry: id, status });
+          } else {
+            const { category, body, description } = item;
+            const result = await businessRequest({
+              action: "checklist", project: p.id, category, body, description, status, implementation_notes: item.notes,
+            });
+            id = result.entry_id;
+            select.options[0].remove(); // drop "＋ Add"
+            select.value = status;
+          }
+          saved = status;
+        } catch (error) {
+          select.value = saved;
+          say(error.message);
+        } finally {
+          select.disabled = false;
+          paint();
+          if (view.isConnected && document.activeElement === document.body) select.focus();
+        }
+      };
+      select.dataset.status = saved;
+      col.selects.push(select);
+      return el("td", "cl-cell", select);
+    };
+
+    const corner = el("th", "cl-corner", "Item");
+    const table = el(
+      "table",
+      "cl-grid",
+      el(
+        "thead",
+        "",
+        el(
+          "tr",
+          "",
+          corner,
+          ...cols.map((col) => {
+            const th = el("th", "cl-project", link(col.p.name, col.p.id + "/checklist"), col.count);
+            th.scope = "col";
+            return th;
+          }),
+        ),
+      ),
+    );
+
+    for (const [category, items] of groups) {
+      const label = el("th", "", el("span", "", category || "Uncategorized"));
+      label.colSpan = cols.length + 1;
+      table.append(
+        el(
+          "tbody",
+          "",
+          el("tr", "cl-cat", label),
+          ...items.map((item) => {
+            const th = el("th", "cl-item", item.body);
+            th.scope = "row";
+            th.title = [item.description, item.notes].filter(Boolean).join("\n");
+            return el("tr", "", th, ...cols.map((col) => cell(col, item)));
+          }),
+        ),
+      );
+    }
+    cols.forEach((col) => col.recount());
+
+    view.append(
+      row(link("← Projects", ""), link("Edit template", "template")),
+      el("h1", "", "Checklists"),
+      el("p", "cl-help", "Choose a status to save it. ＋ Add creates a missing item. Totals show items in place out of those that apply."),
+      !cols.length ? heading("Create your first project.") : groups.size ? el("div", "cl-wrap", table) : note("No checklist items yet."),
+    );
+    return view;
+  };
+
   const checkSearch = new Map();
   const checkFilters = new Map();
   const closedGroups = new Set();
@@ -2183,7 +2339,7 @@
           : filter === "remaining" ? "No remaining items." : "No items in this filter."));
       }
     }
-    const statuses = [["open","Open"], ["blocked","Blocked"], ["paused","Paused"], ["done","In place"], ["na","N/A"]];
+    const statuses = checkStatuses;
     const done = count("done");
     const counts = {remaining: applicable - done, all: entries.length};
     for (const [value, label] of [["remaining", "Remaining"], ["all", "Show all"], ...statuses]) {

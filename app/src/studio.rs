@@ -153,6 +153,25 @@ pub async fn browser(
     app_auth::CurrentUser(user): app_auth::CurrentUser,
     Json(c): Json<Command>,
 ) -> Result<Json<Value>, ApiError> {
+    if c.action == "checklists" {
+        let projects = sqlx::query_scalar!(
+            r#"SELECT jsonb_build_object('id',p.id,'name',p.name,'entries',coalesce((
+                SELECT jsonb_agg(jsonb_build_object('id',e.id,'category',e.category,'body',e.body,
+                  'description',e.description,'status',e.status) ORDER BY e.created,e.id)
+                FROM entries e WHERE e.project_id=p.id AND e.kind='process'
+            ),'[]'::jsonb)) AS "project!"
+            FROM projects p WHERE p.owner_id=$1 ORDER BY lower(p.name),p.id"#,
+            user.id
+        )
+        .fetch_all(&state.pool)
+        .await?;
+        let saved = sqlx::query_scalar!("SELECT body FROM checklist_templates WHERE owner_id=$1", user.id)
+            .fetch_optional(&state.pool)
+            .await?;
+        return Ok(Json(
+            json!({"projects":projects,"body":saved.as_deref().unwrap_or(include_str!("processes.tsv").trim())}),
+        ));
+    }
     if c.action == "save_limits" {
         return Ok(Json(strategy::save(&state.pool, user.id, None, &c).await?));
     }
@@ -443,16 +462,21 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
                 }
                 let body = field(c.body.as_deref(), if c.action == "log" { 4000 } else { 300 })?;
                 let category = field(Some(c.category.as_deref().unwrap_or("General")), 60)?;
+                let status = if kind == "process" { c.status.as_deref().unwrap_or("open") } else { "open" };
+                if !matches!(status, "done" | "open" | "blocked" | "paused" | "na") {
+                    return Err(invalid());
+                }
                 entry = Some(
                     sqlx::query_scalar!(
-                        "INSERT INTO entries(project_id,kind,category,body,actor)
-                SELECT id,$1,$2,$3,$6 FROM projects WHERE id=$4 AND owner_id=$5 RETURNING id",
+                        "INSERT INTO entries(project_id,kind,category,body,actor,status)
+                SELECT id,$1,$2,$3,$6,$7 FROM projects WHERE id=$4 AND owner_id=$5 RETURNING id",
                         kind,
                         category,
                         body,
                         id.ok_or_else(invalid)?,
                         owner,
-                        &actor
+                        &actor,
+                        status
                     )
                     .fetch_optional(&mut *tx)
                     .await?
@@ -544,6 +568,9 @@ pub async fn run(state: &SharedState, owner: Uuid, key: Option<Uuid>, c: Command
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        if c.action == "checklist" && c.entry.is_none() && c.status.is_some() && key.is_none() {
+            return Ok(json!({"entry_id":entry}));
+        }
         if c.action == "save_template" {
             return Ok(json!({"body":c.body,"custom":true}));
         }
