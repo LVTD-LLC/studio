@@ -241,7 +241,7 @@ SDK/OTLP payloads for the selected subset, including absence of unselected data.
 ## Optional Sentry
 
 The five capabilities `sentry-errors`, `sentry-traces`, `sentry-logs`,
-`sentry-metrics`, and `sentry-replay` all default on and work independently of
+`sentry-metrics` default on (`sentry-replay` is off because Studio shows private data) and work independently of
 PostHog. `sentry`, `sentry-server`, and `sentry-layer` are internal dependency
 groups, not user-facing choices. Replay alone needs only DSN validation types,
 not the Rust SDK. Only errors add panic/source-error integrations; only logs add

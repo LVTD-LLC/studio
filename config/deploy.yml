@@ -36,11 +36,19 @@ proxy:
 
 env:
   clear:
-    STUDIO_LISTMONK_TARGETS: "builtwithrust=newsletter.builtwithrust.com/3,browseawesome=newsletter.browseawesome.com/3,builtwithbend=newsletter.builtwithbend.com/3,builtwithdjango=listmonk.builtwithdjango.com/3"
+    STUDIO_LISTMONK_TARGETS: "builtwithrust=newsletter.builtwithrust.com/3,browseawesome=newsletter.browseawesome.com/3,builtwithbend=newsletter.builtwithbend.com/3,builtwithdjango=listmonk.builtwithdjango.com/3,omarchydispatch=omarchy-dispatch-listmonk.cr.lvtd.dev/3"
     STUDIO_DIRECTORY_HOSTS: "builtwithrust=builtwithrust.com,builtwithbend=builtwithbend.com,builtwithdjango=builtwithdjango.com,builtwithrattle=builtwithrattle.com"
     SITE_URL: https://studio.lvtd.dev
     MAIL_FROM: Studio <verify@mg.lvtd.dev>
     MAILGUN_DOMAIN: mg.lvtd.dev
+    # Public browser identifiers, not secrets. Studio holds private business data:
+    # the replay capability is not compiled in, and traces are sampled.
+    POSTHOG_PROJECT_TOKEN: phc_x66LNA5Tq6Aun87agyDgAZv5zcrgkdLn2qZTdQpXB7KT
+    POSTHOG_HOST: https://us.i.posthog.com
+    SENTRY_DSN: https://3fa9c7d6b9d1d580bd886fd254224f42@o264232.ingest.us.sentry.io/4512644715970561
+    SENTRY_ENVIRONMENT: production
+    SENTRY_TRACES_SAMPLE_RATE: "0.1"
+    SENTRY_PROFILE_SAMPLE_RATE: "0"
   secret:
     - DATABASE_URL
     - EMAIL_VERIFICATION_KEY

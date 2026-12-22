@@ -1,3 +1,6 @@
+# 2026-12-22 — Studio analytics and Omarchy Dispatch newsletter
+- Turn on PostHog and Sentry in production, without session replay. Allow Studio to read Omarchy Dispatch’s weekly newsletter list counts.
+
 # 2026-12-22 — Portfolio checklists
 - Compare projects side by side and update statuses or add missing checklist items directly in the grid.
 
