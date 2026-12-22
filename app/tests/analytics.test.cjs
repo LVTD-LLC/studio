@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = readFileSync(join(__dirname, '../assets/analytics.js'), 'utf8');
 
-function load(userId = '', previousUser, sdkAvailable = true, webAnalytics = true) {
+function load(userId = '', previousUser, sdkAvailable = true, webAnalytics = true, production = false) {
     const calls = [];
     let script;
     let options;
@@ -22,10 +22,10 @@ function load(userId = '', previousUser, sdkAvailable = true, webAnalytics = tru
         capture(event) { calls.push(['capture', event]); },
     };
     const context = {
-        window: sdkAvailable ? { posthog } : {},
+        window: { location: { hostname: 'studio.lvtd.dev' }, posthog: sdkAvailable ? posthog : undefined },
         document: {
             currentScript: { dataset: {
-                projectToken: 'phc_test', apiHost: 'https://eu.i.posthog.com',
+                projectToken: 'phc_test', apiHost: production ? 'https://us.i.posthog.com' : 'https://eu.i.posthog.com',
                 sdkUrl: 'https://eu-assets.i.posthog.com/static/array.js', userId,
                 webAnalytics: String(webAnalytics),
             } },
@@ -35,7 +35,7 @@ function load(userId = '', previousUser, sdkAvailable = true, webAnalytics = tru
     };
     vm.runInNewContext(source, context);
     assert.equal(script.async, true);
-    assert.equal(script.src, 'https://eu-assets.i.posthog.com/static/array.js');
+    assert.equal(script.src, production ? 'https://e-studio.lvtd.dev/static/array.js' : 'https://eu-assets.i.posthog.com/static/array.js');
     assert.deepEqual(calls, [], 'loading the SDK must not block on tracking');
     script.onload();
     return { calls, options };
@@ -86,4 +86,10 @@ test('without web analytics, never emits pageviews, pageleaves or Web Vitals', (
 test('never captures exceptions (PostHog error tracking is not used)', () => {
     assert.equal(load().options.capture_exceptions, false);
     assert.equal(load('', undefined, true, false).options.capture_exceptions, false);
+});
+
+test('US browser SDK and events use the first-party proxy', () => {
+    const { options } = load('', undefined, true, true, true);
+    assert.equal(options.api_host, 'https://e-studio.lvtd.dev');
+    assert.equal(options.ui_host, 'https://us.posthog.com');
 });
