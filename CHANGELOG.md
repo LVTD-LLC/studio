@@ -1,3 +1,7 @@
+## 2027-01-01 — Copyright year
+
+- Show the current year automatically in the site footer.
+
 # 2026-12-22 — Cron inspector
 - Open a discovered job to inspect its configured model, screened prompt and run metadata without storing prompts in Studio.
 
